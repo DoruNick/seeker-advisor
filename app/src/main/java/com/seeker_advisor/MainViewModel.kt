@@ -1,6 +1,7 @@
 package com.seeker_advisor
 
 import android.app.Application
+import com.seeker_advisor.core.validWalletSignature
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
@@ -59,9 +60,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signMessage(host: ComponentActivity, message: String) = host.lifecycleScope.launch {
         perform {
-            val address = checkNotNull(_uiState.value.address)
-            val signature = seekerConnect.signMessages(host, listOf(address), listOf(message.encodeToByteArray())).single()
-            "Signature: ${Base58.encodeToString(signature)}"
+            val address = _uiState.value.address ?: return@perform "Connect your wallet first."
+            val bytes = message.encodeToByteArray()
+            val signature = seekerConnect.signMessages(host, listOf(address), listOf(bytes.copyOf())).singleOrNull()
+            if (signature == null || _uiState.value.address != address ||
+                !validWalletSignature(address, bytes, signature)
+            ) {
+                "Signature verification failed."
+            } else {
+                "Verified signature: ${Base58.encodeToString(signature)}"
+            }
         }
     }
 
