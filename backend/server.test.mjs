@@ -1,0 +1,71 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { gateway } from './server.mjs'
+
+const secret = randomUUID()
+const mint = 'So11111111111111111111111111111111111111112'
+async function client(t, transport, key = secret) {
+  const server = gateway(key, transport).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return (path, method = 'GET') => fetch('http://127.0.0.1:' + server.address().port + path, { method })
+}
+
+test('no provider access without configuration', async t => {
+  const get = await client(t, () => assert.fail(), '')
+  assert.equal((await get('/health')).status, 200)
+  assert.equal((await get('/v1/global')).status, 503)
+})
+
+test('only allowlisted GET requests with valid 32-byte addresses pass', async t => {
+  let calls = 0
+  const get = await client(t, () => { calls++ })
+  for (const path of ['/v1/global?url=example.com', '/v1/solana/' + '1'.repeat(44) + '/quote',
+    '/v1/solana/' + '0'.repeat(32) + '/quote', '/v1/solana/' + mint + '/unknown']) {
+    assert.equal((await get(path)).status, 404)
+  }
+  assert.equal((await get('/v1/global', 'POST')).status, 405)
+  assert.equal(calls, 0)
+})
+
+test('fixed upstream, header-only secret, coalescing and cache', async t => {
+  let calls = 0
+  const get = await client(t, async (url, opts) => {
+    calls++
+    assert.equal(new URL(url).origin, 'https://pro-api.coingecko.com')
+    assert.ok(!url.includes(secret))
+    assert.equal(opts.redirect, 'error')
+    assert.equal(opts.headers['x-cg-pro-api-key'], secret)
+    return Response.json({})
+  })
+  for (const path of ['/v1/global', '/v1/markets', ...['quote','holders','info','pools'].map(k => '/v1/solana/' + mint + '/' + k)]) {
+    const responses = await Promise.all([get(path), get(path)])
+    for (const res of responses) {
+      assert.equal(res.status, 200)
+      assert.ok(!(await res.text()).includes(secret))
+    }
+    assert.equal((await get(path)).status, 200)
+  }
+  assert.equal(calls, 6)
+})
+
+test('no sensitive details in failures and no caching of errors', async t => {
+  const responses = [Response.json({ detail: secret }), new Response(secret, { status: 401 }),
+    new Response(secret, { status: 429 }), Response.json({ text: 'a'.repeat(524288) })]
+  const get = await client(t, () => responses.shift())
+  for (const expected of [502, 502, 429, 502]) {
+    const res = await get('/v1/global')
+    assert.equal(res.status, expected)
+    assert.ok(!(await res.text()).includes(secret))
+  }
+})
+
+test('throttle repeated upstream failures', async t => {
+  let calls = 0
+  const get = await client(t, () => { calls++; throw Error(secret) })
+  for (let i = 0; i < 20; i++) assert.equal((await get('/v1/global')).status, 502)
+  assert.equal((await get('/v1/global')).status, 429)
+  assert.equal(calls, 20)
+})

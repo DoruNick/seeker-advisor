@@ -21,11 +21,11 @@ Open each module and use Back to return home. The UI test covers these routes. F
 
 ## How Solana Mobile is used
 
-Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose-minimal --skip-git` (CLI 0.7.0). Seeker Connect routes authorization and message signing through Mobile Wallet Adapter on solana:devnet. Device validation is pending. The repository URL identifies this development build. It does not establish verified domain ownership. Configure Digital Asset Links on a controlled domain before distribution.
+Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose-minimal --skip-git` (CLI 0.7.0). Seeker Connect routes authorization and message signing through Mobile Wallet Adapter on solana:devnet. The owner confirmed the original connect, sign and disconnect flow on a physical Seeker. The added Ed25519 verification still needs a device retest. The repository URL identifies this development build. It does not establish verified domain ownership. Configure Digital Asset Links on a controlled domain before distribution.
 
 ## How CoinGecko API is used
 
-Planned source: [Data by CoinGecko API](https://www.coingecko.com/en/api). No requests are made yet. The Android MarketGateway interface is for our future backend. Only the server may read COINGECKO_API_KEY from its environment (see [empty example](backend/.env.example)). Never put credentials in Android resources, Gradle properties, logs or version control. The backend must constrain inputs, cache results and send only market data to the app. Place linked attribution next to each dataset.
+Planned source: [Data by CoinGecko API](https://www.coingecko.com/en/api). Android does not call the gateway yet. The Android MarketGateway interface is for our future backend. The local [gateway](backend/README.md) implements restricted read-only routes. Only the server may read COINGECKO_API_KEY from its environment (see [empty example](backend/.env.example)). Never put credentials in Android resources, Gradle properties, logs or version control. The backend must constrain inputs, cache results and send only market data to the app. Place linked attribution next to each dataset.
 
 ## Work since December 1, 2026
 
