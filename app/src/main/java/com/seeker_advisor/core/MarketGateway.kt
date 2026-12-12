@@ -1,11 +1,92 @@
 package com.seeker_advisor.core
 
 import java.math.BigDecimal
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URL
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
-// Implement with a client for our backend only. No provider credentials on device.
 interface MarketGateway {
     suspend fun quoteBySolanaMint(mint: String): Quote
+    suspend fun risk(mint: String): Risk
+    suspend fun pulse(): Pulse
 }
 
-data class Quote(val priceUsd: BigDecimal, val observedAt: Instant)
+data class Quote(
+    val priceUsd: BigDecimal, val observedAt: Instant,
+    val volume: BigDecimal?, val reserve: BigDecimal?, val change: BigDecimal?
+)
+data class Risk(val score: BigDecimal?, val mintAuthority: String, val freeze: String,
+                val honeypot: String, val largest: BigDecimal?, val fetchedAt: Instant)
+data class Trend(val id: String, val price: BigDecimal?, val day: BigDecimal?, val week: BigDecimal?)
+data class Pulse(val cap: BigDecimal?, val dominance: BigDecimal?, val trends: List<Trend>,
+                 val fetchedAt: Instant)
+
+private fun JSONObject.number(key: String) = optString(key).toBigDecimalOrNull()
+private fun JSONObject.attributes() = getJSONObject("data").getJSONObject("data").getJSONObject("attributes")
+private fun JSONObject.time() = Instant.parse(getString("fetchedAt"))
+
+object LocalGateway : MarketGateway {
+    private suspend fun read(path: String) = withContext(Dispatchers.IO) {
+        val connection = URL("http://127.0.0.1:8787/v1/$path")
+            .openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 4000
+            connection.readTimeout = 11000
+            check(connection.responseCode == 200)
+            connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    override suspend fun quoteBySolanaMint(mint: String): Quote {
+        require(validMint(mint))
+        val response = read("solana/$mint/quote")
+        val data = response.attributes()
+        fun metric(name: String) = data.optJSONObject(name)?.number(mint)
+        return Quote(requireNotNull(metric("token_prices")).also { require(it.signum() > 0) },
+            response.time(), metric("h24_volume_usd"), metric("total_reserve_in_usd"),
+            metric("h24_price_change_percentage"))
+    }
+
+    override suspend fun risk(mint: String): Risk {
+        require(validMint(mint))
+        val info = read("solana/$mint/info")
+        val data = info.attributes()
+        require(data.getString("address") == mint)
+        fun flag(name: String) = when (data.optString(name)) {
+            "yes", "true" -> "yes"
+            "no", "false" -> "no"
+            else -> "unknown"
+        }
+        val largest = try {
+            read("solana/$mint/holders").attributes().optJSONArray("holders")
+                ?.optJSONObject(0)?.number("percentage")
+        } catch (_: java.io.IOException) { null }
+          catch (_: IllegalStateException) { null }
+          catch (_: org.json.JSONException) { null }
+        return Risk(data.number("gt_score"), flag("mint_authority"), flag("freeze_authority"),
+            flag("is_honeypot"), largest, info.time())
+    }
+
+    override suspend fun pulse(): Pulse {
+        val global = read("global")
+        val stats = global.getJSONObject("data").getJSONObject("data")
+        val markets = read("markets")
+        val rows = markets.getJSONArray("data")
+        val trends = List(rows.length()) {
+            val row = rows.getJSONObject(it)
+            Trend(row.getString("id"), row.number("current_price"),
+                row.number("price_change_percentage_24h_in_currency"),
+                row.number("price_change_percentage_7d_in_currency"))
+        }
+        return Pulse(stats.optJSONObject("total_market_cap")?.number("usd"),
+            stats.optJSONObject("market_cap_percentage")?.number("btc"), trends,
+            minOf(global.time(), markets.time()))
+    }
+}

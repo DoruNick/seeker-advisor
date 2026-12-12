@@ -2,7 +2,7 @@
 
 Monitor. Analyze. Protect.
 
-Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). Stage 2 is a development build. The four destinations describe planned tools. No quotes, scans, portfolio analytics or notifications are live.
+Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). The debug build uses the local read-only gateway for live market tools.
 
 ## Install and test
 
@@ -25,10 +25,24 @@ Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose
 
 ## How CoinGecko API is used
 
-Planned source: [Data by CoinGecko API](https://www.coingecko.com/en/api). Android does not call the gateway yet. The Android MarketGateway interface is for our future backend. The local [gateway](backend/README.md) implements restricted read-only routes. Only the server may read COINGECKO_API_KEY from its environment (see [empty example](backend/.env.example)). Never put credentials in Android resources, Gradle properties, logs or version control. The backend must constrain inputs, cache results and send only market data to the app. Place linked attribution next to each dataset.
+[Data by CoinGecko API](https://www.coingecko.com/en/api) is delivered through the [local gateway](backend/README.md). Only the backend process may receive COINGECKO_API_KEY. Keep it out of Android, Gradle, CI and logs. Keep overages disabled.
 
-## Work since December 1, 2026
+### Test over USB
 
-The native scaffold, Devnet wallet UI and four feature packages were added during the build window. Crypto Radar will monitor price, volume and liquidity. Token Guard will scan QR codes and assess token risk. Recovery will model cost basis, P&L and break-even scenarios. Market Pulse will cover market cap, BTC dominance and BTC, ETH and SOL trends.
+On a trusted computer connected to the Seeker, start the backend with Node 24 and its server-only secret configured. In another terminal run:
 
-Before submission, complete the live integrations and device checks, link the installable APK, add two to four screenshots or GIFs and link a public demo of up to three minutes showing the wallet flow.
+```sh
+curl -f http://127.0.0.1:8787/health
+adb reverse tcp:8787 tcp:8787
+```
+
+If the backend runs in Cloud, first forward the computer's loopback port 8787 to the cloud machine's loopback port 8787 over a private SSH tunnel. Do not expose the gateway publicly. Only debug allows HTTP to 127.0.0.1. Other apps on the test device can also reach this forwarded port. Remove it with `adb reverse --remove tcp:8787` after testing.
+
+Select **Refresh market data** in each module. For a public wrapped SOL mint use `So11111111111111111111111111111111111111112`. Never enter private keys or seed phrases.
+
+- Crypto Radar refreshes every minute while visible. Set upper price or lower volume/reserve thresholds to see on-screen alerts. No background notifications.
+- Token Guard accepts a plain mint via camera QR or paste. Verify the address before refreshing. Authority flags, GeckoTerminal score and holder concentration are partial indicators, not a safety guarantee.
+- Recovery uses manually entered quantity and total cost in USD. The optional target price models a sale before future fees. Inputs are local and temporary.
+- Market Pulse shows USD market cap, BTC dominance and three assets with 24h and 7d changes. Timestamps denote gateway fetch time.
+
+Wallet testing stays on Devnet. Market prices are independent of wallet balances.

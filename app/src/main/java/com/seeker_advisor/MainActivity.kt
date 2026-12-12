@@ -101,16 +101,14 @@ fun WalletScreen(
                     }
                 }
             }
-            Text("Notifications & alerts", style = MaterialTheme.typography.titleMedium)
-            Text("Alerts and module tools are not available in this build.", color = Muted)
+            Text("Radar alerts are shown while monitoring.", style = MaterialTheme.typography.titleMedium)
         } else {
             TextButton(onClick = { route = null }) { Text("Back to home") }
             Text(selected.title, color = Color(selected.accent), style = MaterialTheme.typography.headlineMedium)
             Text(selected.summary)
-            Text("In development. No live data or analysis is available.", color = Muted)
+            MarketPanel(selected)
         }
         HorizontalDivider()
-        Text("Planned data source", color = Muted, style = MaterialTheme.typography.labelMedium)
         TextButton(onClick = { links.openUri("https://www.coingecko.com/en/api") }) {
             Text("Data by CoinGecko API")
         }

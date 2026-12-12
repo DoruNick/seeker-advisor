@@ -12,7 +12,7 @@ class NavigationTest {
         for (name in listOf("Crypto Radar", "Token Guard", "Recovery", "Market Pulse")) {
             ui.onNodeWithText(name).performScrollTo().performClick()
             ui.onNodeWithText(name).assertIsDisplayed()
-            ui.onNodeWithText("In development.", substring = true).assertExists()
+            ui.onNodeWithText("Refresh market data").assertExists()
             ui.onNodeWithText("Back to home").performClick()
             ui.onNodeWithText("Explore").assertExists()
         }

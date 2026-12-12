@@ -37,6 +37,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
