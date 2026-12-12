@@ -15,6 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: android-actions/setup-android@v3
       - run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
       - run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
@@ -29,7 +30,7 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
           echo no | avdmanager create avd -n test -k "system-images;android-35;google_apis;x86_64"
-          emulator -avd test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
+          emulator -avd test -no-window -no-audio -no-snapshot -gpu swiftshader &
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
           ./gradlew connectedDebugAndroidTest
