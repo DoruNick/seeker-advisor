@@ -14,10 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
-import com.seeker_advisor.feature.radar.radar
-import com.seeker_advisor.feature.guard.guard
-import com.seeker_advisor.feature.recovery.recovery
-import com.seeker_advisor.feature.pulse.pulse
+import com.seeker_advisor.core.Destinations
 import com.seeker_advisor.ui.theme.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +49,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val modules = listOf(radar, guard, recovery, pulse)
 
 @Composable
 fun WalletScreen(
@@ -63,7 +59,7 @@ fun WalletScreen(
     modifier: Modifier = Modifier,
 ) {
     var route by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = modules.find { it.title == route }
+    val selected = Destinations.resolve(route)
     BackHandler(selected != null) { route = null }
     val links = LocalUriHandler.current
     Column(
@@ -89,7 +85,7 @@ fun WalletScreen(
                 }
             }
             Text("Explore", style = MaterialTheme.typography.titleLarge)
-            modules.forEachIndexed { index, module ->
+            Destinations.modules.forEachIndexed { index, module ->
                 Surface(
                     onClick = { route = module.title },
                     shape = RoundedCornerShape(16.dp),
