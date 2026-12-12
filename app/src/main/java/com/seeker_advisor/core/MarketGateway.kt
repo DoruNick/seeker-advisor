@@ -2,7 +2,7 @@ package com.seeker_advisor.core
 
 import java.math.BigDecimal
 import java.net.HttpURLConnection
-import java.net.Proxy
+import com.seeker_advisor.BuildConfig
 import java.net.URL
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -29,15 +29,25 @@ private fun JSONObject.number(key: String) = optString(key).toBigDecimalOrNull()
 private fun JSONObject.attributes() = getJSONObject("data").getJSONObject("data").getJSONObject("attributes")
 private fun JSONObject.time() = Instant.parse(getString("fetchedAt"))
 
-object LocalGateway : MarketGateway {
-    private suspend fun read(path: String) = withContext(Dispatchers.IO) {
-        val connection = URL("http://127.0.0.1:8787/v1/$path")
-            .openConnection(Proxy.NO_PROXY) as HttpURLConnection
+class AccessError(val status: Int) : Exception()
+
+object SecureGateway : MarketGateway {
+    suspend fun enroll(code: String) = read("enroll", code).getBoolean("authorized")
+
+    private suspend fun read(path: String, code: String? = null) = withContext(Dispatchers.IO) {
+        val host = BuildConfig.MARKET_HOST
+        if (host.isEmpty()) throw AccessError(503)
+        val endpoint = "/v1/$path"
+        val connection = URL("https://$host$endpoint").openConnection() as HttpURLConnection
         try {
+            connection.requestMethod = if (code == null) "GET" else "POST"
+            signedHeaders(deviceKeys(), host, endpoint, code).forEach { (name, value) ->
+                connection.setRequestProperty(name, value)
+            }
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 4000
             connection.readTimeout = 11000
-            check(connection.responseCode == 200)
+            if (connection.responseCode != 200) throw AccessError(connection.responseCode)
             connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         } finally {
             connection.disconnect()
@@ -68,7 +78,7 @@ object LocalGateway : MarketGateway {
             read("solana/$mint/holders").attributes().optJSONArray("holders")
                 ?.optJSONObject(0)?.number("percentage")
         } catch (_: java.io.IOException) { null }
-          catch (_: IllegalStateException) { null }
+          catch (_: AccessError) { null }
           catch (_: org.json.JSONException) { null }
         return Risk(data.number("gt_score"), flag("mint_authority"), flag("freeze_authority"),
             flag("is_honeypot"), largest, info.time())

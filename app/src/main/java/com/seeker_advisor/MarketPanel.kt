@@ -26,7 +26,7 @@ internal fun BigDecimal?.show(unit: String = " USD") =
     this?.round(MathContext(10))?.stripTrailingZeros()?.toPlainString()?.plus(unit) ?: "Unknown"
 
 @Composable
-fun MarketPanel(module: Module, gateway: MarketGateway = LocalGateway) {
+fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
     var mint by rememberSaveable { mutableStateOf("") }
     var requested by rememberSaveable { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -66,18 +66,18 @@ private fun <T : Any> Results(
     refresh: Int, monitor: Boolean = false, load: suspend () -> T, render: @Composable (T) -> Unit
 ) {
     var result by remember { mutableStateOf<T?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, refresh) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             do {
                 try {
                     result = load()
-                    failed = false
+                    failure = null
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
-                    failed = true
+                } catch (e: Exception) {
+                    failure = accessMessage(e)
                     break
                 }
                 if (monitor) delay(60000)
@@ -85,7 +85,7 @@ private fun <T : Any> Results(
         }
     }
     when {
-        failed -> Text("Data unavailable. Check the mint and USB gateway, then refresh.")
+        failure != null -> Text(requireNotNull(failure))
         result == null -> LinearProgressIndicator()
         else -> render(requireNotNull(result))
     }

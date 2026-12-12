@@ -2,7 +2,7 @@
 
 Monitor. Analyze. Protect.
 
-Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). The debug build uses the local read-only gateway for live market tools.
+Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). Android uses a signed HTTPS gateway for live market tools. See the [Worker setup](backend/README.md).
 
 ## Install and test
 
@@ -10,7 +10,7 @@ Use JDK 21, Android command-line tools, Android SDK 37.0 and an Android 8+ devic
 
 ```sh
 sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" platform-tools
-./gradlew testDebugUnitTest assembleDebug
+./gradlew -PmarketHost=seeker-advisor.YOUR-SUBDOMAIN.workers.dev testDebugUnitTest assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew connectedDebugAndroidTest
 ```
@@ -27,16 +27,11 @@ Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose
 
 [Data by CoinGecko API](https://www.coingecko.com/en/api) is delivered through the [local gateway](backend/README.md). Only the backend process may receive COINGECKO_API_KEY. Keep it out of Android, Gradle, CI and logs. Keep overages disabled.
 
-### Test over USB
+### Test over HTTPS
 
-On a trusted computer connected to the Seeker, start the backend with Node 24 and its server-only secret configured. In another terminal run:
+Replace YOUR-SUBDOMAIN with the deployed lowercase Cloudflare account subdomain before building. Only the public host belongs in the build. With no marketHost the build supports offline checks only. Do not distribute that build for evaluation.
 
-```sh
-curl -f http://127.0.0.1:8787/health
-adb reverse tcp:8787 tcp:8787
-```
-
-If the backend runs in Cloud, first forward the computer's loopback port 8787 to the cloud machine's loopback port 8787 over a private SSH tunnel. Do not expose the gateway publicly. Only debug allows HTTP to 127.0.0.1. Other apps on the test device can also reach this forwarded port. Remove it with `adb reverse --remove tcp:8787` after testing.
+Open **Market access** on Home, enter the private invitation once and select **Activate**. Use automatic date and time. The device signs future requests with Android Keystore. Reinstalling can consume another invitation slot. No USB, wallet or wallet signature is required for markets.
 
 Select **Refresh market data** in each module. For a public wrapped SOL mint use `So11111111111111111111111111111111111111112`. Never enter private keys or seed phrases.
 

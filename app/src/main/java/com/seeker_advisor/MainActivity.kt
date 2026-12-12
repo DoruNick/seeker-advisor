@@ -84,6 +84,7 @@ fun WalletScreen(
                     state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
+            AccessPanel()
             Text("Explore", style = MaterialTheme.typography.titleLarge)
             Destinations.modules.forEachIndexed { index, module ->
                 Surface(

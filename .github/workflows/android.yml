@@ -14,7 +14,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: node --test backend/server.test.mjs
+      - run: npm ci
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

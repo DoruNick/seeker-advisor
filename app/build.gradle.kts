@@ -3,11 +3,15 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val marketHost = providers.gradleProperty("marketHost").orElse("").get()
+require(marketHost.isEmpty() || Regex("""seeker-advisor\.[a-z0-9-]{1,63}\.workers\.dev""").matches(marketHost))
+
 android {
     namespace = "com.seeker_advisor"
     compileSdk = 37
 
     defaultConfig {
+        buildConfigField("String", "MARKET_HOST", "\"$marketHost\"")
         applicationId = "com.seeker_advisor"
         minSdk = 26
         targetSdk = 37
@@ -32,6 +36,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
