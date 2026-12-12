@@ -179,3 +179,5 @@ local.properties
 *.apk
 *.aab
 *.pem
+
+.kotlin/
