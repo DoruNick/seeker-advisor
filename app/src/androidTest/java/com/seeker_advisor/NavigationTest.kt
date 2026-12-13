@@ -9,12 +9,29 @@ class NavigationTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test fun openEveryModuleAndReturn() {
-        for (name in listOf("Crypto Radar", "Token Guard", "Recovery", "Market Pulse")) {
-            ui.onNodeWithText(name).performScrollTo().performClick()
-            ui.onNodeWithText(name).assertIsDisplayed()
-            ui.onNodeWithText("Refresh market data").assertExists()
-            ui.onNodeWithText("Back to home").performClick()
+        listOf("Crypto Radar","Token Guard","Recovery","Market Pulse").forEachIndexed { index,name ->
+            ui.onNodeWithTag("module-${index+1}").performScrollTo().performClick()
+            ui.onNodeWithTag("heading").assertTextEquals(name).assertIsDisplayed()
+            ui.onNodeWithTag("tab-${index+1}").assertIsSelected()
+            androidx.test.espresso.Espresso.pressBack()
             ui.onNodeWithText("Explore").assertExists()
         }
+    }
+
+    @Test fun preserveSearchAcrossTabs() {
+        ui.onNodeWithTag("tab-1").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("S")
+        ui.onNodeWithTag("tab-2").performClick()
+        ui.onNodeWithTag("tab-1").performClick()
+        ui.onNode(hasSetTextAction()).assertTextContains("S")
+    }
+
+    @Test fun settingsAndBack() {
+        ui.onNodeWithContentDescription("Settings").performClick()
+        ui.onNodeWithText("Wallet & Settings").assertIsDisplayed()
+        ui.onNodeWithText("Clear local data").performScrollTo().performClick()
+        ui.onNodeWithText("Cancel").performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        ui.onNodeWithTag("tab-0").assertIsSelected()
     }
 }
