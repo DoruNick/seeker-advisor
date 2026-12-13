@@ -30,6 +30,7 @@ data class WalletUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val session = Session(application)
 
+    private var generation = 0
     val dialogs = SeekerConnectDialogState()
 
     // Replace with your app's own domain and host a Digital Asset Links file there so
@@ -49,7 +50,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         seekerConnect.authorization
-            .onEach { authorization -> _uiState.update { val next = authorization?.accounts?.firstOrNull()?.address; it.copy(address = next, message = it.message.takeIf { _ -> it.address == next }) } }
+            .onEach { authorization ->
+                val next = authorization?.accounts?.firstOrNull()?.address
+                if (session.wallet != next) {
+                    generation++
+                    session.editing = null
+                    session.wallet = next
+                    _uiState.update { it.copy(address = next, message = null) }
+                }
+            }
             .launchIn(viewModelScope)
         viewModelScope.launch { seekerConnect.restore() }
     }
@@ -61,9 +70,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun signMessage(host: ComponentActivity, message: String) = host.lifecycleScope.launch {
         perform {
             val address = _uiState.value.address ?: return@perform "Connect your wallet first."
+            val signingSession = generation
             val bytes = message.encodeToByteArray()
             val signature = seekerConnect.signMessages(host, listOf(address), listOf(bytes.copyOf())).singleOrNull()
-            if (signature == null || _uiState.value.address != address ||
+            if (signingSession != generation || signature == null || _uiState.value.address != address ||
                 !validWalletSignature(address, bytes, signature)
             ) {
                 "Signature verification failed."

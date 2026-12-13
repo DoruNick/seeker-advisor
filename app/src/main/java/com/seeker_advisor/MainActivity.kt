@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import com.seeker_advisor.core.Destinations
 import com.seeker_advisor.ui.theme.*
 import androidx.compose.ui.Alignment
@@ -97,7 +98,7 @@ internal fun Logo(url: String?, symbol: String) {
 @Composable
 private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
     val s = LocalSession.current
-    LaunchedEffect(state.address) { s.wallet = state.address }
+    ExchangeRate(s)
     val page = s.page
     val holder = rememberSaveableStateHolder()
     BackHandler(page != 0) { s.go(if (page == 5) s.origin else 0) }
@@ -107,14 +108,14 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
         NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
             names.forEachIndexed { index, name ->
                 val color = accent(index)
-                NavigationBarItem(selected = page == index, onClick = { s.go(index) },
+                NavigationBarItem(modifier = Modifier.testTag("tab-$index"), selected = page == index, onClick = { s.go(index) },
                     icon = { Icon(icons[index], null) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(selectedIconColor = color, selectedTextColor = color,
                         indicatorColor = color.copy(alpha = .14f)))
             }
         }
     }) { padding ->
-        holder.SaveableStateProvider(page) {
+        holder.SaveableStateProvider(if (page == 3) "portfolio-"+s.wallet else page) {
             Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (page == 0) Home(state)
@@ -123,7 +124,7 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
                     val module = modules[page-1]
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(icons[page], null, Modifier.size(30.dp), tint = accent(page))
-                        Text(module.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        Text(module.title, Modifier.testTag("heading"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                             color = accent(page))
                     }
                     Text(when(page) {
@@ -176,7 +177,7 @@ private fun Home(state: WalletUiState) {
         for (index in (row*2+1)..(row*2+2)) {
             val item = modules[index-1]
             val tone = accent(index)
-            Surface(onClick = { s.go(index) }, modifier = Modifier.weight(1f).fillMaxHeight(),
+            Surface(onClick = { s.go(index) }, modifier = Modifier.testTag("module-$index").weight(1f).fillMaxHeight(),
                 shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, tone.copy(alpha = .18f))) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -211,17 +212,3 @@ private fun Home(state: WalletUiState) {
     }
 }
 
-@Composable
-internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
-    Text("Wallet & Settings", style = MaterialTheme.typography.headlineSmall)
-    Block("Devnet") {
-        if (state.address == null) SeekerConnectButton(onClick = connect, enabled = !state.isLoading)
-        else {
-            Text(state.address.short())
-            Button(onClick = sign, enabled = !state.isLoading) { Text("Sign message") }
-            TextButton(onClick = disconnect) { Text("Disconnect") }
-        }
-        state.message?.let { Text(it) }
-    }
-    Block("Market access") { AccessPanel() }
-}
