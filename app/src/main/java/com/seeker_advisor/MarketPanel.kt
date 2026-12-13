@@ -18,12 +18,8 @@ import com.seeker_advisor.feature.radar.radar
 import com.seeker_advisor.feature.recovery.Calculator
 import com.seeker_advisor.feature.recovery.recovery
 import java.math.BigDecimal
-import java.math.MathContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-
-internal fun BigDecimal?.show(unit: String = " USD") =
-    this?.round(MathContext(10))?.stripTrailingZeros()?.toPlainString()?.plus(unit) ?: "Unknown"
 
 @Composable
 fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
@@ -46,49 +42,61 @@ fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
     val target = requested ?: return
     key(target) {
         when (module) {
-            pulse -> Results(refresh, load = { gateway.pulse() }) { result ->
+            pulse -> Results(refresh, load = { gateway.pulse() }) { result, _, _ ->
                 Trends(result)
             }
-            guard -> Results(refresh, load = { gateway.risk(target) }) { risk ->
+            guard -> Results(refresh, load = { gateway.risk(target) }) { risk, _, _ ->
                 Flags(risk)
             }
-            radar, recovery -> Results(refresh, module == radar, { gateway.quoteBySolanaMint(target) }) { quote ->
+            radar, recovery -> Results(refresh, module == radar, { gateway.quoteBySolanaMint(target) }) { quote, fresh, poll ->
                 Text("Price   " + quote.priceUsd.show(), color = androidx.compose.ui.graphics.Color(module.accent))
-                Text("Fetched   " + quote.observedAt)
-                if (module == radar) Monitor(quote) else Calculator(quote.priceUsd)
+                Text("Fetched   " + quote.observedAt.localTime())
+                if (module == radar) Monitor(quote, fresh, poll) else Calculator(quote.priceUsd)
             }
         }
     }
 }
 
+internal suspend fun <T> pollMarket(
+    monitor: Boolean,
+    load: suspend () -> T,
+    onSuccess: (T) -> Unit,
+    onFailure: (Exception) -> Unit,
+    waitForNext: suspend (Long) -> Unit = { delay(it) }
+) {
+    do {
+        try {
+            onSuccess(load())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onFailure(e)
+            if (!monitor || (e is AccessError && e.status !in 500..599)) return
+        }
+        if (monitor) waitForNext(60_000L)
+    } while (monitor)
+}
+
 @Composable
 private fun <T : Any> Results(
-    refresh: Int, monitor: Boolean = false, load: suspend () -> T, render: @Composable (T) -> Unit
+    refresh: Int, monitor: Boolean = false, load: suspend () -> T, render: @Composable (T, Boolean, Int) -> Unit
 ) {
+    var poll by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<T?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, refresh) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            do {
-                try {
-                    result = load()
-                    failure = null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failure = accessMessage(e)
-                    break
-                }
-                if (monitor) delay(60000)
-            } while (monitor)
+            pollMarket(monitor, load, onSuccess = {
+                result = it
+                poll++
+                failure = null
+            }, onFailure = { failure = accessMessage(it) })
         }
     }
-    when {
-        failure != null -> Text(requireNotNull(failure))
-        result == null -> LinearProgressIndicator()
-        else -> render(requireNotNull(result))
-    }
+    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (result == null && failure == null) LinearProgressIndicator()
+    if (failure == null || monitor) result?.let { render(it, failure == null, poll) }
 }
 
 @Composable

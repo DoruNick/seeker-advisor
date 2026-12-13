@@ -4,6 +4,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.seeker_advisor.show
+import com.seeker_advisor.direction
+import com.seeker_advisor.localTime
 import com.seeker_advisor.core.Pulse
 
 @Composable
@@ -14,7 +16,8 @@ internal fun Trends(result: Pulse) {
         val trend = result.trends.singleOrNull { it.id == id }
         HorizontalDivider()
         Text(id.uppercase() + "   " + (trend?.price).show(), color = Color(pulse.accent))
-        Text("24h " + (trend?.day).show("%") + "   •   7d " + (trend?.week).show("%"))
+        Text("24h   " + (trend?.day).show("%"), color = direction(trend?.day))
+        Text("7d   " + (trend?.week).show("%"), color = direction(trend?.week))
     }
-    Text("Oldest fetch   " + result.fetchedAt)
+    Text("Oldest fetch   " + result.fetchedAt.localTime())
 }

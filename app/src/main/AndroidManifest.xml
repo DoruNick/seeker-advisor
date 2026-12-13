@@ -13,6 +13,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SeekerAdvisor">
+        <provider android:name=".feature.guard.MintPhotoProvider"
+            android:authorities="${applicationId}.qr"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/qr_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

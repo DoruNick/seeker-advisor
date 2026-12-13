@@ -4,6 +4,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.seeker_advisor.show
+import com.seeker_advisor.localTime
 import com.seeker_advisor.core.Risk
 
 @Composable
@@ -16,5 +17,5 @@ internal fun Flags(risk: Risk) {
         Text("Warning • risk flag detected", color = MaterialTheme.colorScheme.error)
     Text("Largest reported holder   " + risk.largest.show("%"))
     Text("Top 40 coverage may include pools. Unknown flags do not imply safety.")
-    Text("Info fetched   " + risk.fetchedAt)
+    Text("Info fetched   " + risk.fetchedAt.localTime())
 }
