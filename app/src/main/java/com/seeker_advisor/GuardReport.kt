@@ -45,7 +45,7 @@ private fun Explain(title: String, value: String, description: String) {
     }
     Surface(onClick = { open = !open }) {
         Column(Modifier.fillMaxWidth().padding(vertical=12.dp)) {
-            Line("$title ⓘ",value,color)
+            Line("$title ⓘ",when(value) { "Yes" -> tr("Yes","Da"); "No" -> tr("No","Nu"); "Unknown" -> tr("Unknown","Necunoscut"); else -> value },color)
             if (open) Text(description,style=MaterialTheme.typography.bodySmall)
         }
     }
@@ -134,12 +134,12 @@ private fun Explain(title: String, value: String, description: String) {
     Block(tr("Market fundamentals","Date de piață")) {
         Data("solana/$mint/quote",refresh) { json ->
             val a = json.attrs()
-            Line("Volume · 24h",s.money(a.optJSONObject("h24_volume_usd")?.num(mint)))
-            Line("Total reserves",s.money(a.optJSONObject("total_reserve_in_usd")?.num(mint)))
+            Line(tr("Volume · 24h","Volum · 24h"),s.money(a.optJSONObject("h24_volume_usd")?.num(mint)))
+            Line(tr("Total reserves","Rezerve totale"),s.money(a.optJSONObject("total_reserve_in_usd")?.num(mint)))
         }
         Line(tr("Token age","Vârsta tokenului"),tr("Not available","Indisponibil"))
         Data("solana/$mint/pools",refresh) { json ->
-            val pool = json.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")
+            val pool = json.optJSONObject("data")?.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")
             Text(pool?.str("name") ?: "Unknown")
             val age = runCatching { Duration.between(Instant.parse(pool?.str("pool_created_at")),Instant.now()).toDays() }.getOrNull()
             Line(tr("Pool age","Vârsta pool-ului"),age?.let { "$it "+tr("days","zile") } ?: "Unknown")

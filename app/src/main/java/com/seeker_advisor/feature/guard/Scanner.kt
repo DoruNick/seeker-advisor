@@ -1,5 +1,7 @@
 package com.seeker_advisor.feature.guard
 
+import com.seeker_advisor.tr
+import com.seeker_advisor.LocalSession
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.SystemClock
@@ -42,20 +44,20 @@ fun Scanner(onMint: (String) -> Unit) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED) scanning = true
         else permission.launch(Manifest.permission.CAMERA)
-    }) { Text("Scan mint QR") }
-    if (denied) Text("Allow camera access in app settings or paste the mint below.")
+    }) { Text(tr("Scan mint QR","Scanează codul QR")) }
+    if (denied) Text(tr("Allow camera access in app settings or paste the mint.","Permite accesul la cameră sau introdu adresa."))
     if (scanning) {
         Dialog(onDismissRequest = { scanning = false }) {
             Surface(shape = MaterialTheme.shapes.large) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Scan mint QR", color = Color(guard.accent))
+                    Text(tr("Scan mint QR","Scanează codul QR"), color = Color(guard.accent))
                     CameraFeed(Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.8f)) {
                         if (scanning) {
                             scanning = false
                             onMint(it)
                         }
                     }
-                    TextButton(onClick = { scanning = false }) { Text("Cancel") }
+                    TextButton(onClick = { scanning = false }) { Text(tr("Cancel","Anulează")) }
                 }
             }
         }
@@ -66,8 +68,9 @@ fun Scanner(onMint: (String) -> Unit) {
 private fun CameraFeed(modifier: Modifier, onMint: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    val s = LocalSession.current
     val deliver by rememberUpdatedState(onMint)
-    var status by remember { mutableStateOf("Starting camera…") }
+    var status by remember { mutableStateOf(s.tr("Starting camera…","Se deschide camera…")) }
     val preview = remember(context) {
         PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
     }
@@ -78,7 +81,7 @@ private fun CameraFeed(modifier: Modifier, onMint: (String) -> Unit) {
         val executor = Executors.newSingleThreadExecutor()
         val main = ContextCompat.getMainExecutor(context)
         val decoder = FrameDecoder()
-        val unavailable = "Camera unavailable. Close the scanner and retry or paste the mint."
+        val unavailable = s.tr("Camera unavailable. Retry or paste the mint.","Camera nu este disponibilă. Reîncearcă sau introdu adresa.")
         val controller = LifecycleCameraController(context)
         var lastFrame = 0L
         try {
@@ -101,8 +104,8 @@ private fun CameraFeed(modifier: Modifier, onMint: (String) -> Unit) {
                         if (active.get() && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                             when (result) {
                                 is ScanResult.Mint -> if (active.getAndSet(false)) deliver(result.address)
-                                ScanResult.Invalid -> status = "QR detected. Use a plain Solana mint, without a link."
-                                ScanResult.Searching -> status = "Scanning… Center the full QR. Tap to focus."
+                                ScanResult.Invalid -> status = s.tr("QR detected. Use a plain Solana mint, without a link.","Cod detectat. Folosește doar adresa mint Solana, fără link.")
+                                ScanResult.Searching -> status = s.tr("Scanning… Center the full QR. Tap to focus.","Centrează codul complet. Atinge pentru focalizare.")
                             }
                         }
                     }

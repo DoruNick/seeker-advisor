@@ -8,13 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.seeker_advisor.core.*
 import com.seeker_advisor.core.Module
-import com.seeker_advisor.feature.guard.Scanner
-import com.seeker_advisor.feature.guard.Flags
 import com.seeker_advisor.feature.guard.guard
-import com.seeker_advisor.feature.pulse.Trends
 import com.seeker_advisor.feature.pulse.pulse
 import com.seeker_advisor.feature.radar.radar
-import com.seeker_advisor.feature.recovery.Calculator
 import com.seeker_advisor.feature.recovery.recovery
 import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
@@ -35,13 +31,17 @@ fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
     if (module == radar) Watchlist(false)
     val mint = s.selections[page] ?: return
     key(mint) {
-        Identity(mint, refresh)
+        val native = module == recovery && s.editing != null && s.visible().any { it.id==s.editing && it.native }
+        if (native) Block("Solana · SOL") {
+            Text(tr("Native SOL · open Wrapped SOL in other modules","SOL nativ · deschide Wrapped SOL în alte module"))
+            OpenToken(WSOL)
+        } else Identity(mint, refresh)
         if (module == guard) GuardReport(mint, refresh)
         else if (module == recovery) {
-            var price by remember { mutableStateOf<BigDecimal?>(null) }
-            Data("solana/$mint/quote", refresh) { response ->
+            var price by remember(native) { mutableStateOf<BigDecimal?>(null) }
+            Data(if (native) "markets" else "solana/$mint/quote", refresh) { response ->
                 LaunchedEffect(response) {
-                    price = response.attrs().optJSONObject("token_prices")?.num(mint)?.takeIf { it.signum()>0 }
+                    price = if (native) nativePrice(response) else response.attrs().optJSONObject("token_prices")?.num(mint)?.takeIf { it.signum()>0 }
                 }
             }
             Investment(mint, price)
@@ -50,7 +50,7 @@ fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
             Results(refresh,module == radar, { gateway.quoteBySolanaMint(mint) }) { quote, fresh, poll ->
                 Block(tr("Market price","Preț de piață")) {
                     Text(s.money(quote.priceUsd), style = MaterialTheme.typography.headlineSmall, color = accent(page))
-                    Text(quote.observedAt.localTime(), style = MaterialTheme.typography.bodySmall)
+                    Text((if (!fresh) tr("Stale","Date vechi") else if (quote.cached) tr("Cached","Din cache") else tr("Updated","Actualizat")) + " · " + quote.observedAt.localTime(), style = MaterialTheme.typography.bodySmall)
                     Line("24h",quote.change.show("%"),direction(quote.change))
                     if (module == radar) {
                         Line(tr("24h volume","Volum 24h"),s.money(quote.volume))

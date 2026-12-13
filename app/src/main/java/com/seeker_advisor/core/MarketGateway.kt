@@ -22,7 +22,7 @@ interface MarketGateway {
 
 data class Quote(
     val priceUsd: BigDecimal, val observedAt: Instant,
-    val volume: BigDecimal?, val reserve: BigDecimal?, val change: BigDecimal?
+    val volume: BigDecimal?, val reserve: BigDecimal?, val change: BigDecimal?, val cached: Boolean = false
 )
 data class Risk(val score: BigDecimal?, val mintAuthority: String, val freeze: String,
                 val honeypot: String, val largest: BigDecimal?, val fetchedAt: Instant)
@@ -60,10 +60,12 @@ object SecureGateway : MarketGateway {
     }
 
     suspend fun read(path: String, code: String? = null): JSONObject {
+        if (code == null && access.value == false) throw AccessError(403)
         if (code != null) return remote(path, code).also {
             if (it.optBoolean("authorized")) { cache.clear(); access.value = true }
         }
         val ttl = when {
+            path == "fx" || path.startsWith("contract/") -> 300_000L
             path.startsWith("search/") || path.endsWith("/info") -> 300_000L
             path.startsWith("cap/") || path.startsWith("history/") -> 300_000L
             else -> 60_000L
@@ -108,12 +110,13 @@ object SecureGateway : MarketGateway {
 
     override suspend fun quoteBySolanaMint(mint: String): Quote {
         require(validMint(mint))
+        val previous = cache.peek("solana/$mint/quote")
         val response = read("solana/$mint/quote")
         val data = response.attributes()
         fun metric(name: String) = data.optJSONObject(name)?.number(mint)
         return Quote(requireNotNull(metric("token_prices")).also { require(it.signum() > 0) },
             response.time(), metric("h24_volume_usd"), metric("total_reserve_in_usd"),
-            metric("h24_price_change_percentage"))
+            metric("h24_price_change_percentage"), response === previous || response.optBoolean("cached"))
     }
 
     override suspend fun risk(mint: String): Risk {

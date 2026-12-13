@@ -62,14 +62,19 @@ import org.json.JSONObject
         if (rows.isEmpty()) Text(tr("No investments yet. Search for a token below.","Caută un token mai jos."))
     }
     if (rows.isEmpty()) return
-    val mints = rows.map { it.mint }.distinct().sorted()
+    val mints = rows.filterNot { it.native }.map { it.mint }.distinct().sorted()
     val prices = remember(mints,refresh) { mutableStateMapOf<String,JSONObject>() }
     mints.chunked(20).forEach { batch ->
         Data(batchPath(batch),refresh) { result ->
             LaunchedEffect(result) { prices.putAll(batchTokens(result)) }
         }
     }
-    fun value(h: Holding) = prices[h.mint]?.num("price_usd")?.times(h.quantity)
+    var solPrice by remember(refresh) { mutableStateOf<BigDecimal?>(null) }
+    if (rows.any { it.native }) Data("markets",refresh) { result ->
+        LaunchedEffect(result) { solPrice = nativePrice(result) }
+    }
+    fun unitPrice(h: Holding) = if (h.native) solPrice else prices[h.mint]?.num("price_usd")
+    fun value(h: Holding) = unitPrice(h)?.times(h.quantity)
     Block(tr("Portfolio overview","Sumar portofoliu")) {
         val known = rows.filter { it.cost != null && value(it)!=null }
         val total = rows.mapNotNull { value(it) }
@@ -93,9 +98,9 @@ import org.json.JSONObject
             token?.let { it.optString("name")+" · "+it.optString("symbol") } ?: s.get("label:"+row.mint,row.mint.short())
         Block(name) {
             Text((if(row.owner.isBlank()) tr("Manual","Manual") else row.owner.short()) + " · " +
-                if(row.native) "Native SOL · WSOL quote" else row.mint.short())
+                if(row.native) "Native SOL" else row.mint.short())
             Line(tr("Quantity","Cantitate"),row.quantity.stripTrailingZeros().toPlainString())
-            Line(tr("Price","Preț"),s.money(token?.num("price_usd")))
+            Line(tr("Price","Preț"),s.money(unitPrice(row)))
             Line(tr("Value","Valoare"),s.money(value(row)))
             val basis = row.cost
             if (basis==null) Text(tr("Unknown cost basis","Cost de achiziție necunoscut"))
@@ -130,15 +135,15 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
     val record = s.visible().find { it.id==s.editing && it.mint==mint }
     if (s.editing!=null && record==null) { Text("Select a holding from the active wallet."); return }
     val rate = s.factor ?: return
-    key(record?.id,record?.quantity,s.unit) {
+    key(record?.id,record?.quantity,s.unit,record?.cost) {
         var qty by rememberSaveable { mutableStateOf(record?.quantity?.entry().orEmpty()) }
-        var cost by rememberSaveable { mutableStateOf(record?.cost?.times(rate)?.entry().orEmpty()) }
+        var cost by rememberSaveable { mutableStateOf(record?.cost?.times(rate)?.round(MathContext(18))?.entry().orEmpty()) }
         var useAverage by rememberSaveable { mutableStateOf(false) }
         var changed by rememberSaveable { mutableStateOf(false) }
-        var target by rememberSaveable { mutableStateOf(record?.target?.times(rate)?.entry().orEmpty()) }
+        var target by rememberSaveable { mutableStateOf(record?.target?.times(rate)?.round(MathContext(18))?.entry().orEmpty()) }
         val quantity = positive(qty)
         val entered = positive(cost)?.over(rate)
-        val paid = if (useAverage) quantity?.let { entered?.times(it) } else entered
+        val paid = if (!changed && record != null && !useAverage) record.cost else if (useAverage) quantity?.let { entered?.times(it) } else entered
         val goal = positive(target)?.over(rate)
         Block(tr("Investment","Investiție")) {
             OutlinedTextField(qty,{qty=it.take(40)},readOnly=record?.owner?.isNotEmpty()==true,
@@ -214,3 +219,7 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
         }
     }
 }
+
+
+internal fun nativePrice(result: JSONObject) = result.optJSONArray("data")?.objects()
+    ?.firstOrNull { it.str("id") == "solana" }?.num("current_price")?.takeIf { it.signum()>0 }

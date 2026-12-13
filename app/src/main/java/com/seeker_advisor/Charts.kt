@@ -30,7 +30,7 @@ internal fun series(rows: JSONArray?, candles: Boolean): List<Tick> {
 @Composable internal fun Graph(values: List<Tick>, mini: Boolean = false) {
     if (values.size < 2) { Text(tr("Not available","Indisponibil")); return }
     val s = LocalSession.current
-    var pointer by remember(values) { mutableFloatStateOf(1f) }
+    var pointer by androidx.compose.runtime.saveable.rememberSaveable(values) { mutableFloatStateOf(1f) }
     val selected = values[(pointer * values.lastIndex).toInt()]
     val low = values.minOf { it.value }
     val range = (values.maxOf { it.value } - low).takeIf { it.signum() > 0 } ?: BigDecimal.ONE

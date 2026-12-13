@@ -17,18 +17,19 @@ internal fun accessMessage(e: Exception) = when ((e as? AccessError)?.status) {
 
 @Composable
 internal fun AccessPanel() {
+    val s = LocalSession.current
     var open by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     OutlinedButton(enabled = !busy, onClick = { open = !open; code = "" }) {
-        Text("Market access")
+        Text(tr("Market access","Acces piață"))
     }
     if (open) {
-        Text("Activate once per device. Use only your private invitation, never a wallet seed.")
+        Text(tr("Activate once per device. Use only your private invitation, never a wallet seed.","Activează o dată pe dispozitiv. Folosește doar invitația, niciodată fraza de recuperare."))
         OutlinedTextField(code, { code = it.trim().take(65) }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), label = { Text("Invitation code") })
+            visualTransformation = PasswordVisualTransformation(), label = { Text(tr("Invitation code","Cod de invitație")) })
         Button(enabled = !busy && code.matches(Regex("[A-Za-z0-9_-]{32,64}")), onClick = {
             val invitation = code
             code = ""
@@ -37,7 +38,7 @@ internal fun AccessPanel() {
             scope.launch {
                 try {
                     check(SecureGateway.enroll(invitation))
-                    message = "Market access activated"
+                    message = s.tr("Market access activated","Acces activat")
                     open = false
                 } catch (e: CancellationException) {
                     throw e
@@ -47,7 +48,7 @@ internal fun AccessPanel() {
                     busy = false
                 }
             }
-        }) { Text("Activate") }
+        }) { Text(tr("Activate","Activează")) }
     }
     if (busy) LinearProgressIndicator()
     if (message.isNotEmpty()) Text(message)

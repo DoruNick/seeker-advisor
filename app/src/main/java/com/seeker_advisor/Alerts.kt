@@ -31,14 +31,14 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int) {
     val s = LocalSession.current
     val context = LocalContext.current
     val keys = List(6) { "alert:$mint:$it" }
-    val limits = keys.map { positive(s.get(it)) }
+    val limits = keys.map { s.get(it).toBigDecimalOrNull()?.takeIf { n -> n.signum() > 0 } }
     val rules = smartRules(quote, keys.mapIndexed { i,k -> limits[i].takeUnless { s.get("$k:off")=="1" } })
     val history = remember(mint) { AlertHistory() }
     val hits = rules.filter { it.state == AlertState.TRIGGERED }
     val message = hits.joinToString("\n") { it.label + " " + s.money(it.limit) + " · " + s.money(it.actual) }
     var popup by remember { mutableStateOf(false) }
     var edit by rememberSaveable { mutableIntStateOf(-1) }
-    var draft by rememberSaveable { mutableStateOf("") }
+    var draft by rememberSaveable(s.unit) { mutableStateOf("") }
     LaunchedEffect(poll,fresh) {
         if (fresh && history.update(rules)) {
             popup = true
@@ -46,7 +46,7 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int) {
         }
         if (!fresh) popup = false
     }
-    Block("Smart Alerts") {
+    Block(tr("Smart Alerts","Alerte inteligente")) {
         Text(tr("Every ${s.seconds}s while Radar is open","La ${s.seconds}s cu Radar deschis"))
         Text(tr("Last quote · ","Ultima cotație · ") + quote.observedAt.localTime())
         rules.forEachIndexed { i, rule ->
