@@ -20,10 +20,13 @@ internal class Session(context: Context) {
     var rate by mutableStateOf<BigDecimal?>(null)
     var wallet by mutableStateOf<String?>(null)
     var sync by mutableIntStateOf(0)
+    var consumedSync = 0
+    var editing by mutableStateOf<String?>(null)
     val selections = mutableStateMapOf<Int, String>()
     val transfers = mutableStateMapOf<Int, Int>()
     fun go(index: Int, mint: String? = null) {
         if (mint != null && validMint(mint) && index in 1..3) {
+            if (index == 3) editing = null
             selections[index] = mint
             transfers[index] = (transfers[index] ?: 0) + 1
         }
@@ -45,6 +48,8 @@ internal class Session(context: Context) {
         selections.clear()
         transfers.clear()
         sync = 0
+        editing = null
+        consumedSync = 0
         rate = null
         revision++
         reset++

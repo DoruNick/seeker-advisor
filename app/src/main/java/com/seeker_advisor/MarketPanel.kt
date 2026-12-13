@@ -13,7 +13,6 @@ import com.seeker_advisor.feature.guard.Flags
 import com.seeker_advisor.feature.guard.guard
 import com.seeker_advisor.feature.pulse.Trends
 import com.seeker_advisor.feature.pulse.pulse
-import com.seeker_advisor.feature.radar.Monitor
 import com.seeker_advisor.feature.radar.radar
 import com.seeker_advisor.feature.recovery.Calculator
 import com.seeker_advisor.feature.recovery.recovery
@@ -23,35 +22,45 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
-    var mint by rememberSaveable { mutableStateOf("") }
-    var requested by rememberSaveable { mutableStateOf<String?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    fun edit(value: String) {
-        requested = null
-        mint = value.trim().take(100)
+    val s = LocalSession.current
+    val page = Destinations.modules.indexOf(module)+1
+    var refresh by rememberSaveable { mutableIntStateOf(0) }
+    if (module == pulse) {
+        PulseScreen(refresh) { refresh++ }
+        return
     }
-    if (module != pulse) {
-        Text("Public Solana mint only • independent of Devnet wallet")
-        if (module == guard) Scanner(::edit)
-        OutlinedTextField(mint, ::edit, label = { Text("Mint address") },
-            isError = mint.isNotEmpty() && !validMint(mint))
-    }
-    Button(onClick = { requested = mint; refresh++ },
-        enabled = module == pulse || validMint(mint)) { Text("Refresh market data") }
-
-    val target = requested ?: return
-    key(target) {
-        when (module) {
-            pulse -> Results(refresh, load = { gateway.pulse() }) { result, _, _ ->
-                Trends(result)
+    if (module == recovery) Portfolio()
+    Search(page) { refresh++ }
+    if (module == guard) Recent()
+    if (module == radar) Watchlist(false)
+    val mint = s.selections[page] ?: return
+    key(mint) {
+        Identity(mint, refresh)
+        if (module == guard) GuardReport(mint, refresh)
+        else if (module == recovery) {
+            var price by remember { mutableStateOf<BigDecimal?>(null) }
+            Data("solana/$mint/quote", refresh) { response ->
+                LaunchedEffect(response) {
+                    price = response.attrs().optJSONObject("token_prices")?.num(mint)?.takeIf { it.signum()>0 }
+                }
             }
-            guard -> Results(refresh, load = { gateway.risk(target) }) { risk, _, _ ->
-                Flags(risk)
-            }
-            radar, recovery -> Results(refresh, module == radar, { gateway.quoteBySolanaMint(target) }) { quote, fresh, poll ->
-                Text("Price   " + quote.priceUsd.show(), color = androidx.compose.ui.graphics.Color(module.accent))
-                Text("Fetched   " + quote.observedAt.localTime())
-                if (module == radar) Monitor(quote, fresh, poll) else Calculator(quote.priceUsd)
+            Investment(mint, price)
+        }
+        else {
+            Results(refresh,module == radar, { gateway.quoteBySolanaMint(mint) }) { quote, fresh, poll ->
+                Block(tr("Market price","Preț de piață")) {
+                    Text(s.money(quote.priceUsd), style = MaterialTheme.typography.headlineSmall, color = accent(page))
+                    Text(quote.observedAt.localTime(), style = MaterialTheme.typography.bodySmall)
+                    Line("24h",quote.change.show("%"),direction(quote.change))
+                    if (module == radar) {
+                        Line(tr("24h volume","Volum 24h"),s.money(quote.volume))
+                        Line(tr("Total reserves","Rezerve totale"),s.money(quote.reserve))
+                    }
+                }
+                if (module == radar) {
+                    History(mint, refresh)
+                    Alerts(mint, quote, fresh, poll)
+                }
             }
         }
     }
@@ -84,14 +93,15 @@ private fun <T : Any> Results(
     var poll by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<T?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    val interval = LocalSession.current.seconds
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, refresh) {
+    LaunchedEffect(lifecycle, refresh, interval) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             pollMarket(monitor, load, onSuccess = {
                 result = it
                 poll++
                 failure = null
-            }, onFailure = { failure = accessMessage(it) })
+            }, onFailure = { failure = accessMessage(it) }, waitForNext = { delay(interval * 1000) })
         }
     }
     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }

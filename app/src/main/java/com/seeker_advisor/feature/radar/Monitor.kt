@@ -38,46 +38,7 @@ internal class AlertHistory {
     }
 }
 
-@Composable
-internal fun Monitor(quote: Quote, fresh: Boolean, poll: Int) {
-    Text("24h change   " + quote.change.show("%"), color = direction(quote.change))
-    Text("24h volume   " + quote.volume.show())
-    Text("Total reserves   " + quote.reserve.show())
-    Text(if (fresh) "On-screen alerts • refresh every 60s while open"
-        else "Last known quote • alerts paused until the next successful refresh")
-    val price = Amount("Price at or above (USD)")
-    val volume = Amount("Volume at or below (USD)")
-    val reserves = Amount("Reserves at or below (USD)")
-    val rules = quote.rules(price, volume, reserves)
-    val hits = rules.filter { it.state == AlertState.TRIGGERED }
-    var popup by remember { mutableStateOf(false) }
-    val history = remember { AlertHistory() }
-
-    // Show immediate inline feedback, but avoid interrupting partially typed amounts.
-    // On fresh quotes, announce new matches once until they clear or limits change.
-    LaunchedEffect(poll, fresh) {
-        if (fresh && history.update(rules)) popup = true
-        if (!fresh) popup = false
-    }
-    if (!fresh) return
-    for (rule in rules) {
-        when (rule.state) {
-            AlertState.UNSET -> Unit
-            AlertState.UNKNOWN -> Text(rule.label + " • data unavailable")
-            AlertState.WAITING -> Text(rule.label + " • waiting for threshold")
-            AlertState.TRIGGERED -> Text("Alert • " + rule.label + "   " + rule.actual.show() +
-                (if (rule.above) " ≥ " else " ≤ ") + rule.limit.show(), color = Color(radar.accent))
-        }
-    }
-    Button(enabled = rules.any { it.limit != null }, onClick = {
-        popup = true
-        history.update(rules)
-    }) { Text("Check alerts now") }
-    if (popup) {
-        AlertDialog(onDismissRequest = { popup = false },
-            title = { Text("Crypto Radar • " + hits.size + " triggered", color = Color(radar.accent)) },
-            text = { Text(if (hits.isEmpty()) "No active threshold met with available data."
-                else hits.joinToString("\n") { it.label + "   " + it.actual.show() }) },
-            confirmButton = { TextButton(onClick = { popup = false }) { Text("OK") } })
-    }
+internal fun smartRules(q: Quote, limits: List<BigDecimal?>) = List(6) { i ->
+    Rule(listOf("Price", "Volume", "Liquidity")[i / 2] + if (i%2 == 0) " ≥" else " ≤",
+        listOf(q.priceUsd,q.volume,q.reserve)[i/2], limits[i], i%2 == 0)
 }

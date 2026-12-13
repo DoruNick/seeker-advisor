@@ -59,6 +59,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
     fun select(mint: String) {
         if (!validMint(mint)) return
         input = ""
+        if (page == 3) s.editing = null
         s.selections[page] = mint
         refresh()
     }
