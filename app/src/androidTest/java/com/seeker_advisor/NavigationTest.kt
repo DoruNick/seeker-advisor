@@ -13,7 +13,7 @@ class NavigationTest {
             ui.onNodeWithTag("module-${index+1}").performScrollTo().performClick()
             ui.onNodeWithTag("heading").assertTextEquals(name).assertIsDisplayed()
             ui.onNodeWithTag("tab-${index+1}").assertIsSelected()
-            androidx.test.espresso.Espresso.pressBack()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithText("Explore").assertExists()
         }
     }
@@ -31,7 +31,7 @@ class NavigationTest {
         ui.onNodeWithText("Wallet & Settings").assertIsDisplayed()
         ui.onNodeWithText("Clear local data").performScrollTo().performClick()
         ui.onNodeWithText("Cancel").performClick()
-        androidx.test.espresso.Espresso.pressBack()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithTag("tab-0").assertIsSelected()
     }
 }
