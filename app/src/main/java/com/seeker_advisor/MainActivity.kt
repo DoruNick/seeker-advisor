@@ -38,11 +38,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (RadarMonitor.enabled(this)) RadarMonitor.schedule(this,true)
 
         setContent {
             val vm: MainViewModel = viewModel()
             val state by vm.uiState.collectAsStateWithLifecycle()
             val s = vm.session
+            val light = s.light
+            SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
+                    .isAppearanceLightStatusBars = light
+            }
             CompositionLocalProvider(LocalSession provides s) {
                 SeekerAdvisorTheme(s.light) {
                     key(s.reset) {
@@ -91,7 +97,8 @@ internal fun Logo(url: String?, symbol: String) {
     Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
         .background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         if (safe == null) Text(symbol.take(2), fontSize = 11.sp)
-        else AsyncImage(safe, symbol, Modifier.fillMaxSize())
+        else coil.compose.SubcomposeAsyncImage(model=safe,contentDescription=symbol,modifier=Modifier.fillMaxSize(),
+            error={ Box(contentAlignment=Alignment.Center) { Text(symbol.take(2).ifBlank { "?" },fontSize=11.sp) } })
     }
 }
 
@@ -120,7 +127,13 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (page == 0) Home(state)
                 else if (page == 5) Settings(state, connect, sign, disconnect)
-                else {
+                else MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+                    primary = accent(page),
+                    onPrimary = if(s.light) Color.White else Ink,
+                    secondaryContainer = accent(page).copy(alpha=.20f),
+                    onSecondaryContainer = accent(page),
+                    secondary = accent(page), onSecondary = if(s.light) Color.White else Ink
+                )) {
                     val module = modules[page-1]
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(icons[page], null, Modifier.size(30.dp), tint = accent(page))
@@ -137,7 +150,7 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
                 }
                 HorizontalDivider()
                 TextButton(onClick = { links.openUri("https://www.coingecko.com/en/api") }) {
-                    Text("Data by CoinGecko API")
+                    Text(tr("Data by CoinGecko API","Date furnizate de CoinGecko API"))
                 }
             }
         }
@@ -161,7 +174,7 @@ private fun Home(state: WalletUiState) {
             Text("SEEKER ADVISOR", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, letterSpacing = 1.sp)
             Text("Monitor. Analyze. Protect.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButton(onClick = { s.go(5) }) { Icon(Icons.Rounded.Settings, "Settings") }
+        IconButton(onClick = { s.go(5) }) { Icon(Icons.Rounded.Settings, tr("Settings","Setări")) }
     }
     Surface(onClick = { s.go(5) }, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -202,7 +215,7 @@ private fun Home(state: WalletUiState) {
                     Logo(coin.str("image"),symbol)
                     Text(symbol, fontWeight = FontWeight.Bold)
                     Text(s.money(coin.num("current_price")),Modifier.weight(1f), fontSize = 13.sp)
-                    Text(change.show("%"), color = direction(change))
+                    Text(change.percent(), color = direction(change))
                 }
             }
         }

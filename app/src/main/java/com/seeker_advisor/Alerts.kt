@@ -21,9 +21,10 @@ internal fun notifyRadar(context: Context, mint: String, text: String) {
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel("radar","Crypto Radar",NotificationManager.IMPORTANCE_DEFAULT))
     val note = NotificationCompat.Builder(context,"radar").setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setVisibility(android.app.Notification.VISIBILITY_PRIVATE).setContentIntent(radarIntent(context))
         .setContentTitle("Crypto Radar · " + mint.short()).setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).build()
-    manager.notify(mint.hashCode(),note)
+    manager.notify(mint, 15, note)
 }
 
 @Composable
@@ -35,19 +36,27 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int) {
     val rules = smartRules(quote, keys.mapIndexed { i,k -> limits[i].takeUnless { s.get("$k:off")=="1" } })
     val history = remember(mint) { AlertHistory() }
     val hits = rules.filter { it.state == AlertState.TRIGGERED }
-    val message = hits.joinToString("\n") { it.label + " " + s.money(it.limit) + " · " + s.money(it.actual) }
+    val message = hits.joinToString("\n") { ruleName(rules.indexOf(it),s.ro) + " " + s.money(it.limit) + " · " + s.money(it.actual) }
     var popup by remember { mutableStateOf(false) }
     var edit by rememberSaveable { mutableIntStateOf(-1) }
-    var draft by rememberSaveable(s.unit) { mutableStateOf("") }
-    LaunchedEffect(poll,fresh) {
+    var draft by rememberSaveable { mutableStateOf("") }
+    var oldRate by rememberSaveable { mutableStateOf(s.factor?.toPlainString()) }
+    s.factor?.let { rate ->
+        if (oldRate != rate.toPlainString()) {
+            draft = oldRate?.let { convertInput(draft,it.toBigDecimal(),rate) }.orEmpty()
+            oldRate = rate.toPlainString()
+        }
+    }
+    LaunchedEffect(poll,fresh,limits,rules.map { it.limit }) {
+        if (fresh) RadarMonitor.evaluate(context,mint,quote)
         if (fresh && history.update(rules)) {
             popup = true
-            if (s.get("notify") == "1") notifyRadar(context,mint,message)
+
         }
         if (!fresh) popup = false
     }
     Block(tr("Smart Alerts","Alerte inteligente")) {
-        Text(tr("Every ${s.seconds}s while Radar is open","La ${s.seconds}s cu Radar deschis"))
+        Text(tr("Target interval · ${s.seconds}s","Interval vizat · ${s.seconds}s"))
         Text(tr("Last quote · ","Ultima cotație · ") + quote.observedAt.localTime())
         rules.forEachIndexed { i, rule ->
             val limit = limits[i] ?: return@forEachIndexed
@@ -60,7 +69,7 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int) {
                 else -> tr("Active · Waiting","Activă · În așteptare")
             }
             HorizontalDivider()
-            Text(rule.label + " " + s.money(limit))
+            Text(ruleName(i,s.ro) + " " + s.money(limit))
             Line(status, s.money(rule.actual), if (fresh && rule.state == AlertState.TRIGGERED) accent(1) else LocalContentColor.current)
             androidx.compose.foundation.layout.Row {
                 Switch(enabled,{ s.put("$key:off", if (it) "" else "1") })
@@ -71,7 +80,7 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int) {
         if (edit < 0) OutlinedButton(onClick = { edit = limits.indexOfFirst { it == null }.coerceAtLeast(0); draft = "" }) {
             Text(tr("Add alert","Adaugă alertă"))
         } else {
-            Chips(rules.map { it.label }, edit) { edit = it; draft = "" }
+            androidx.compose.foundation.layout.FlowRow { rules.indices.forEach { i -> FilterChip(edit==i,{ edit=i; draft="" },{ Text(ruleName(i,s.ro)) }) } }
             OutlinedTextField(draft,{ draft=it.take(40) },label={ Text(tr("Threshold ","Prag ")+s.unit) })
             val amount = positive(draft)
             Button(enabled=amount!=null && s.factor != null, onClick={

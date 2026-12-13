@@ -61,6 +61,8 @@ internal class Session(context: Context) {
     val seconds get() = get("seconds").toLongOrNull() ?: 60L
     val unit get() = if (eur) "EUR" else "USD"
     val factor get() = if (eur) rate else BigDecimal.ONE
+    fun compact(usd: BigDecimal?) = if (usd == null || factor == null) tr("Unknown", "Necunoscut")
+        else (usd * requireNotNull(factor)).compact(unit)
     fun money(usd: BigDecimal?) = if (usd == null || factor == null) tr("Unknown", "Necunoscut")
         else (usd * requireNotNull(factor)).show(" $unit")
     fun tr(en: String, romanian: String) = if (ro) romanian else en
@@ -79,6 +81,7 @@ internal fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject
 internal fun Data(path: String, refresh: Int = 0, content: @Composable (JSONObject) -> Unit) {
     val api = SecureGateway
     var value by remember(path) { mutableStateOf(api.cache.peek(path)) }
+    val romanian = LocalSession.current.ro
     var failure by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
     var cached by remember(path) { mutableStateOf(value != null) }
@@ -91,7 +94,7 @@ internal fun Data(path: String, refresh: Int = 0, content: @Composable (JSONObje
             value = result
             failure = null
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { failure = accessMessage(e) }
+        catch (e: Exception) { failure = accessMessage(e,romanian) }
         finally { loading = false }
     }
     if (loading) LinearProgressIndicator()

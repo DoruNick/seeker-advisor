@@ -8,7 +8,12 @@ import com.seeker_advisor.core.SecureGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal fun accessMessage(e: Exception) = when ((e as? AccessError)?.status) {
+internal fun accessMessage(e: Exception, ro: Boolean = false) = if(ro) when((e as? AccessError)?.status) {
+    401,403,409 -> "Verifică ora telefonului și codul de invitație din Setări → Acces piață."
+    429 -> "Limită de utilizare sau activare atinsă. Reîncearcă mai târziu."
+    503 -> "Serviciul de date este indisponibil sau neconfigurat."
+    else -> "Date indisponibile. Verifică internetul și adresa mint, apoi reîncearcă."
+} else when ((e as? AccessError)?.status) {
     401, 403, 409 -> "Check the phone clock and enter your invitation under Market access in Settings."
     429 -> "Usage or enrollment limit reached. Try later or contact the organizer."
     503 -> "Market gateway unavailable or not configured."
@@ -43,7 +48,7 @@ internal fun AccessPanel() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    message = accessMessage(e)
+                    message = accessMessage(e,s.ro)
                 } finally {
                     busy = false
                 }

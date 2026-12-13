@@ -1,0 +1,154 @@
+package com.seeker_advisor
+
+import android.app.*
+import android.app.job.*
+import android.content.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.app.NotificationCompat
+import com.seeker_advisor.core.*
+import com.seeker_advisor.feature.radar.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.math.BigDecimal
+
+internal fun ruleName(index: Int, ro: Boolean): String {
+    val labels = if (ro) listOf("Preț","Volum","Lichiditate") else listOf("Price","Volume","Liquidity")
+    return labels[index/2] + if(index%2==0) " ≥" else " ≤"
+}
+
+internal fun nextHit(previous: String, rule: Rule): String = when(rule.state) {
+    AlertState.UNKNOWN -> previous
+    AlertState.TRIGGERED -> rule.limit!!.stripTrailingZeros().toPlainString()
+    else -> ""
+}
+
+internal fun radarIntent(context: Context) = PendingIntent.getActivity(context, 15,
+    Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+internal object RadarMonitor {
+    private const val JOB = 1506
+    private val lock = Mutex()
+    val fast = mutableStateOf(false)
+    private fun prefs(c: Context) = c.getSharedPreferences("advisor",Context.MODE_PRIVATE)
+
+    fun schedule(c: Context, enabled: Boolean) {
+        val scheduler = c.getSystemService(JobScheduler::class.java)
+        if (!enabled) {
+            scheduler.cancel(JOB)
+            c.stopService(Intent(c,RadarService::class.java))
+        } else if (scheduler.getPendingJob(JOB)==null) {
+            scheduler.schedule(JobInfo.Builder(JOB,ComponentName(c,RadarJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true).setPeriodic(15*60_000L).build())
+        }
+    }
+
+    fun enabled(c: Context) = prefs(c).getString("background","")=="1" &&
+        prefs(c).getString("notify","")=="1" && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    // All callers run on Main. Persist the transition before issuing one notification per mint.
+    fun evaluate(c: Context, mint: String, quote: Quote) {
+        val p = prefs(c)
+        if(p.getString("notify","")!="1") return
+        val s = Session(c)
+        val keys = List(6) { "alert:$mint:$it" }
+        val rules = smartRules(quote,keys.map { k ->
+            s.get(k).toBigDecimalOrNull()?.takeIf { it.signum()>0 && s.get("$k:off")!="1" }
+        })
+        val stamp = "observed:$mint"
+        if (quote.observedAt.toEpochMilli() < p.getLong(stamp,0)) return
+        val edit = p.edit().putLong(stamp,quote.observedAt.toEpochMilli())
+        val lines = mutableListOf<String>()
+        val fx = if (s.eur) p.getString("fxRate",null)?.toBigDecimalOrNull() else null
+        fun amount(v: BigDecimal?) = if(fx!=null) v?.times(fx).show(" EUR") else v.show()
+        rules.forEachIndexed { i,r ->
+            val key = keys[i]+":hit"
+            val old = s.get(key)
+            val next = nextHit(old,r)
+            if(next!=old) {
+                edit.putString(key,next)
+                if(next.isNotEmpty()) lines.add(ruleName(i,s.ro)+" "+amount(r.limit)+" · "+amount(r.actual))
+            }
+        }
+        edit.apply()
+        if(lines.isNotEmpty()) notifyRadar(c,mint,lines.joinToString("\n"))
+    }
+
+    suspend fun check(c: Context) = lock.withLock {
+        val p = prefs(c)
+        val now = System.currentTimeMillis()
+        if (!enabled(c) || p.getLong("pause",0)>now) return@withLock
+        val all = p.all
+        val mints = all.keys.filter { it.startsWith("alert:") && it.count { ch -> ch==':' }==2 &&
+            all["$it:off"]!="1" && (all[it] as? String)?.toBigDecimalOrNull()?.signum()==1 }
+            .map { it.split(':')[1] }.distinct().filter(::validMint).sortedBy { p.getLong("checked:$it",0) }
+        val interval = Session(c).seconds*1000
+        // Reserve headroom for interactive requests and rotate across large sets.
+        for(mint in mints.take(4)) {
+            if(!enabled(c)) break
+            if(now-p.getLong("checked:$mint",0)<interval) continue
+            p.edit().putLong("checked:$mint",now).apply()
+            try {
+                val quote = SecureGateway.quoteBySolanaMint(mint)
+                currentCoroutineContext().ensureActive()
+                if(enabled(c)) evaluate(c,mint,quote)
+            } catch(e: CancellationException) { throw e }
+            catch(e: AccessError) {
+                if(e.status in listOf(401,403,429)) {
+                    p.edit().putLong("pause",now+15*60_000L).apply()
+                    break
+                }
+            } catch(_: Exception) { break }
+        }
+    }
+}
+
+class RadarService : Service() {
+    private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var monitoring: Job? = null
+    override fun onBind(intent: Intent?) = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if(!RadarMonitor.enabled(this)) { stopSelf(); return START_NOT_STICKY }
+        val manager = getSystemService(NotificationManager::class.java)
+        val s = Session(this)
+        manager.createNotificationChannel(NotificationChannel("monitor","Crypto Radar · Live",NotificationManager.IMPORTANCE_LOW))
+        val stop = PendingIntent.getService(this,1,Intent(this,RadarService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
+        if(intent?.action=="stop") { stopSelf(); return START_NOT_STICKY }
+        val notification = NotificationCompat.Builder(this,"monitor").setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setOngoing(true).setContentTitle("Crypto Radar").setContentIntent(radarIntent(this))
+            .setContentText(s.tr("Fast monitoring · timing may vary","Monitorizare rapidă · interval variabil"))
+            .addAction(0,s.tr("Stop fast mode","Oprește modul rapid"),stop).build()
+        try { startForeground(1506,notification) }
+        catch(_: RuntimeException) { stopSelf(); return START_NOT_STICKY }
+        RadarMonitor.fast.value = true
+        if(monitoring==null) monitoring=scope.launch {
+            while(RadarMonitor.enabled(this@RadarService)) {
+                RadarMonitor.check(this@RadarService)
+                delay(s.seconds*1000)
+            }
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+    override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
+    override fun onDestroy() {
+        scope.cancel()
+        RadarMonitor.fast.value=false
+        super.onDestroy()
+    }
+}
+
+class RadarJob : JobService() {
+    private var task: Job? = null
+    override fun onStartJob(params: JobParameters): Boolean {
+        if (RadarMonitor.fast.value || !RadarMonitor.enabled(this)) return false
+        task = CoroutineScope(Dispatchers.Main).launch {
+            RadarMonitor.check(this@RadarJob)
+            jobFinished(params,false)
+        }
+        return true
+    }
+    override fun onStopJob(params: JobParameters): Boolean { task?.cancel(); return false }
+}

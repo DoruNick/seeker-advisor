@@ -32,3 +32,23 @@ internal fun direction(value: BigDecimal?) = when (value?.signum()) {
     -1 -> if(LocalSession.current.light) Color(0xFFAC2334) else Color(0xFFFF8585)
     else -> LocalContentColor.current
 }
+
+internal fun BigDecimal.compact(unit: String, locale: Locale = Locale.getDefault()): String {
+    val scale = when {
+        abs() >= BigDecimal("999995000000") -> 12
+        abs() >= BigDecimal("999995000") -> 9
+        abs() >= BigDecimal("1000000") -> 6
+        else -> 0
+    }
+    if (scale==0) return show(" $unit",locale)
+    val suffix = when(scale) { 12 -> "T"; 9 -> "B"; else -> "M" }
+    return movePointLeft(scale).show("$suffix $unit",locale)
+}
+
+internal fun convertInput(text: String, from: BigDecimal, to: BigDecimal): String {
+    if (from.compareTo(to)==0) return text
+    val amount = com.seeker_advisor.core.positive(text) ?: return ""
+    return amount.over(from).multiply(to).round(java.math.MathContext(18)).stripTrailingZeros().toPlainString()
+}
+
+@Composable internal fun BigDecimal?.percent() = this?.show("%") ?: tr("Unknown","Necunoscut")

@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
                 val usd = requireNotNull(rates.getJSONObject("usd").num("value"))
                 require(eur.signum()>0 && usd.signum()>0)
                 s.rate = eur.over(usd)
+                s.put("fxRate",eur.over(usd).toPlainString())
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { s.rate = null }
         }
@@ -38,6 +39,7 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
     var confirm by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         s.put("notify", if (it) "1" else "0")
+        if (!it) { s.put("background","0"); RadarMonitor.schedule(context,false) }
     }
     LaunchedEffect(Unit) { SecureGateway.health() }
     Text(tr("Wallet & Settings","Portofel și setări"), style = MaterialTheme.typography.headlineSmall)
@@ -64,7 +66,7 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
             TextButton(onClick = disconnect, enabled = !state.isLoading) { Text(tr("Disconnect","Deconectare")) }
             SyncButton()
         }
-        state.message?.takeUnless { it.startsWith("Signature") }?.let { Text(it) }
+        state.message?.takeUnless { it.startsWith("Signature") }?.let { Text(tr(it,"Operațiunea portofelului a eșuat.")) }
     }
     Block(tr("Market access","Acces piață")) {
         Line("CoinGecko",accessLabel())
@@ -84,17 +86,47 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
         Text(tr("Radar refresh","Actualizare Radar"))
         val options = listOf(60L,120L,300L)
         Chips(options.map { "$it s" },options.indexOf(s.seconds)) { s.put("seconds",options[it].toString()) }
-        Text(tr("Notifications only while Radar is open","Notificări numai cât timp Radar este deschis"))
-        Switch(s.get("notify")=="1" && notifications.areNotificationsEnabled(), {
+        Text(tr("Radar notifications","Notificări Radar"))
+        val allowed = s.get("notify")=="1" && notifications.areNotificationsEnabled()
+        Switch(allowed, {
             if(it && Build.VERSION.SDK_INT>=33) permission.launch("android.permission.POST_NOTIFICATIONS")
             else s.put("notify",if(it)"1" else "0")
+            if(!it) {
+                s.put("background","0")
+                RadarMonitor.schedule(context,false)
+            }
         })
+        val background = s.get("background")=="1"
+        Text(tr("Background monitoring","Monitorizare în fundal"))
+        Switch(background, { active ->
+            s.put("background",if(active)"1" else "0")
+            RadarMonitor.schedule(context,active)
+        }, enabled=allowed || background)
+        Text(tr("Android checks about every 15 minutes or later, even after restart. Force stop suspends checks until reopening.",
+            "Android verifică la aproximativ 15 minute sau mai târziu, inclusiv după repornire. Oprirea forțată suspendă verificările până la redeschidere."))
+        if(background && allowed) {
+            var failed by remember { mutableStateOf(false) }
+            val fast = RadarMonitor.fast.value
+            OutlinedButton(onClick={
+                val intent = android.content.Intent(context,RadarService::class.java)
+                failed = runCatching {
+                    if(fast) context.stopService(intent) else context.startForegroundService(intent)
+                }.isFailure
+            }) {
+                Text(if(fast) tr("Stop fast mode","Oprește modul rapid") else tr("Start fast mode","Pornește modul rapid"))
+            }
+            if(failed) Text(tr("Android blocked fast mode.","Android a blocat modul rapid."))
+            Text(tr("Fast mode targets ${s.seconds}s with a persistent notification. Battery restrictions, sleep and quotas may delay checks. Restart fast mode manually after reboot or timeout.",
+                "Modul rapid vizează ${s.seconds}s cu notificare permanentă. Bateria, repausul și cotele pot întârzia verificările. Reactivează manual după repornire sau expirare."))
+        }
         TextButton(onClick={context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.packageName))}) {
             Text(tr("Android notification settings","Setări notificări Android"))
         }
     }
     Block(tr("Privacy & security","Confidențialitate și securitate")) {
+        Text(tr("Background checks send public token mints to the market gateway. Thresholds stay on this device.",
+            "În fundal se trimit adresele mint publice către serverul pieței. Pragurile rămân pe dispozitiv."))
         Text(tr("Read-only portfolio. Private keys never accessed. Personal data stored locally. Sync sends public addresses and transaction IDs to Solana RPC. Market requests include token identifiers only, never your costs.",
             "Portofoliu doar pentru citire. Cheile private nu sunt accesate. Datele personale rămân local. Sincronizarea transmite adrese publice și identificatori de tranzacții către Solana RPC. Costurile nu ajung la server."))
         TextButton(onClick={confirm=true},enabled=!state.isLoading) { Text(tr("Clear local data","Șterge datele locale")) }
@@ -105,6 +137,7 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
             "Șterge portofoliile salvate, alertele, istoricul, favoritele și preferințele. Deconectează portofelul. Autorizarea dispozitivului și fondurile externe rămân intacte."))},
         confirmButton={TextButton(onClick={
             confirm=false
+            RadarMonitor.schedule(context,false)
             notifications.cancelAll()
             disconnect()
             s.clear()
@@ -113,7 +146,7 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
     Block(tr("About","Despre")) {
         Text("SEEKER ADVISOR · "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")")
         Text("Monitor. Analyze. Protect.")
-        Text(tr("Developed by DoruNick","Dezvoltat de DoruNick"))
+        Text(tr("Developed by Deceneus","Dezvoltat de Deceneus"))
         Text("Powered by Solana Mobile & CoinGecko · GeckoTerminal")
         TextButton(onClick={links.openUri("https://github.com/DoruNick/seeker-advisor")}) { Text("GitHub · DoruNick") }
     }

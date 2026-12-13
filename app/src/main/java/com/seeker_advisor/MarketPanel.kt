@@ -40,7 +40,7 @@ fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
         else if (module == recovery) {
             var price by remember(native) { mutableStateOf<BigDecimal?>(null) }
             Data(if (native) "markets" else "solana/$mint/quote", refresh) { response ->
-                LaunchedEffect(response) {
+                LaunchedEffect(response,native,refresh) {
                     price = if (native) nativePrice(response) else response.attrs().optJSONObject("token_prices")?.num(mint)?.takeIf { it.signum()>0 }
                 }
             }
@@ -49,12 +49,12 @@ fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
         else {
             Results(refresh,module == radar, { gateway.quoteBySolanaMint(mint) }) { quote, fresh, poll ->
                 Block(tr("Market price","Preț de piață")) {
-                    Text(s.money(quote.priceUsd), style = MaterialTheme.typography.headlineSmall, color = accent(page))
+                    Text(s.compact(quote.priceUsd), style = MaterialTheme.typography.headlineSmall, color = accent(page))
                     Text((if (!fresh) tr("Stale","Date vechi") else if (quote.cached) tr("Cached","Din cache") else tr("Updated","Actualizat")) + " · " + quote.observedAt.localTime(), style = MaterialTheme.typography.bodySmall)
-                    Line("24h",quote.change.show("%"),direction(quote.change))
+                    Line("24h",quote.change.percent(),direction(quote.change))
                     if (module == radar) {
-                        Line(tr("24h volume","Volum 24h"),s.money(quote.volume))
-                        Line(tr("Total reserves","Rezerve totale"),s.money(quote.reserve))
+                        Line(tr("24h volume","Volum 24h"),s.compact(quote.volume))
+                        Line(tr("Total reserves","Rezerve totale"),s.compact(quote.reserve))
                     }
                 }
                 if (module == radar) {
@@ -92,6 +92,7 @@ private fun <T : Any> Results(
 ) {
     var poll by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<T?>(null) }
+    val romanian = LocalSession.current.ro
     var failure by remember { mutableStateOf<String?>(null) }
     val interval = LocalSession.current.seconds
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -101,7 +102,7 @@ private fun <T : Any> Results(
                 result = it
                 poll++
                 failure = null
-            }, onFailure = { failure = accessMessage(it) }, waitForNext = { delay(interval * 1000) })
+            }, onFailure = { failure = accessMessage(it,romanian) }, waitForNext = { delay(interval * 1000) })
         }
     }
     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -112,6 +113,12 @@ private fun <T : Any> Results(
 @Composable
 internal fun Amount(label: String): BigDecimal? {
     var value by rememberSaveable { mutableStateOf("") }
+    val rate = LocalSession.current.factor ?: return null
+    var previous by rememberSaveable { mutableStateOf(rate.toPlainString()) }
+    if (previous.toBigDecimal().compareTo(rate)!=0) {
+        value = convertInput(value,previous.toBigDecimal(),rate)
+        previous = rate.toPlainString()
+    }
     val number = positive(value)
     OutlinedTextField(value, { value = it.take(41) }, singleLine = true,
         label = { Text(label) }, isError = value.isNotEmpty() && number == null)

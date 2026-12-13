@@ -21,23 +21,31 @@ Open each module and use Back to return home. The UI test covers these routes. F
 
 ## How Solana Mobile is used
 
-Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose-minimal --skip-git` (CLI 0.7.0). Seeker Connect routes authorization and message signing through Mobile Wallet Adapter on solana:devnet. The owner confirmed the original connect, sign and disconnect flow on a physical Seeker. The added Ed25519 verification still needs a device retest. The repository URL identifies this development build. It does not establish verified domain ownership. Configure Digital Asset Links on a controlled domain before distribution.
+Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose-minimal --skip-git` (CLI 0.7.0). Seeker Connect routes authorization and message signing through Mobile Wallet Adapter on solana:devnet. The owner confirmed the original connect, sign and disconnect flow on a physical Seeker. Retest verification after updating the app. The repository URL identifies this development build. It does not establish verified domain ownership. Configure Digital Asset Links on a controlled domain before distribution.
 
 ## How CoinGecko API is used
 
-[Data by CoinGecko API](https://www.coingecko.com/en/api) is delivered through the [local gateway](backend/README.md). Only the backend process may receive COINGECKO_API_KEY. Keep it out of Android, Gradle, CI and logs. Keep overages disabled.
+[Data by CoinGecko API](https://www.coingecko.com/en/api) is delivered through the [Cloudflare Worker](backend/README.md). Only the backend process may receive COINGECKO_API_KEY. Keep it out of Android, Gradle, CI and logs. Keep overages disabled.
 
 ### Test over HTTPS
 
 The app uses the fixed HTTPS host `seeker-advisor.potoroacadorunicolae.workers.dev`. Rotate exposed invitation codes in Workers Secrets before distribution. Never include invitations in builds.
 
-Open **Market access** on Home, enter the private invitation once and select **Activate**. Use automatic date and time. The device signs future requests with Android Keystore. Reinstalling can consume another invitation slot. No USB, wallet or wallet signature is required for markets.
+Open **Settings → Market access** from Home, enter the private invitation once and select **Activate**. Use automatic date and time. The device signs future requests with Android Keystore. Reinstalling can consume another invitation slot. No USB, wallet or wallet signature is required for markets.
 
 Select **Refresh market data** in each module. For a public wrapped SOL mint use `So11111111111111111111111111111111111111112`. Never enter private keys or seed phrases.
 
-- Crypto Radar refreshes every minute while visible. Set upper price or lower volume/reserve thresholds to see on-screen alerts. No background notifications.
-- Token Guard accepts a plain mint via camera QR or paste. Verify the address before refreshing. Authority flags, GeckoTerminal score and holder concentration are partial indicators, not a safety guarantee.
-- Recovery uses manually entered quantity and total cost in USD. The optional target price models a sale before future fees. Inputs are local and temporary.
-- Market Pulse shows USD market cap, BTC dominance and three assets with 24h and 7d changes. Timestamps denote gateway fetch time.
+- Crypto Radar supports six price, volume and reserve conditions. Settings controls Android notifications and optional background monitoring.
+- Token Guard scans plain Solana mint QR codes. Verify the mint and network. Holder addresses may include pools and protocols. A GeckoTerminal score cannot guarantee safety.
+- Recovery saves investments locally. The read-only Mainnet import sends the public wallet address and transaction identifiers to Solana RPC. Native SOL uses the CoinGecko ID `solana`. Estimated and unknown costs require review. Simulations do not submit trades.
+- Market Pulse shows market data, movers, trends and favorites. A category or symbol alone cannot establish a Solana mint. Expand a market entry and check its platform mapping before opening a module.
 
-Wallet testing stays on Devnet. Market prices are independent of wallet balances.
+## Radar monitoring on Android
+
+Enable notifications and **Background monitoring** in Settings. Allow notifications on the lock screen in Android if desired. Private notification content follows the device's privacy settings. The Android scheduler requires a network connection and requests a persisted check every 15 minutes. It can run after normal task dismissal and reboot. Doze, connectivity and battery restrictions can defer it.
+
+**Start fast mode** while the app is visible to run a data-sync foreground service with an ongoing notification. It targets 60, 120 or 300 seconds between checks. Processing takes extra time. Android can suspend the CPU or network with the screen off. Android 15 and later generally limit background data-sync services to six hours per 24 hours for this target SDK. After timeout, process termination or reboot, the periodic job remains scheduled and fast mode needs manual restart. Stopping fast mode leaves periodic monitoring enabled. Disable background monitoring to stop both. After Force Stop, reopen the app to restore scheduling. Neither mode works with the device off.
+
+Checks share cached quotes with Radar, rotate through up to four enabled mints per cycle and pause on quota errors. Each uncached mint can use one request per cycle. A single mint at one-minute intervals can consume the 100-request Jury daily allowance in about 100 minutes, sooner with other activity. Use longer intervals or periodic mode to conserve quota. Only public mint identifiers and device authentication are needed for checks. Thresholds and trigger history remain local. A triggered condition re-arms when a valid reading no longer meets the threshold.
+
+Install an update signed with the same certificate to keep local data and device authorization. The GitHub Actions runner signs its own debug builds separately.
