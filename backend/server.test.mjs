@@ -69,3 +69,18 @@ test('throttle repeated upstream failures', async t => {
   assert.equal((await get('/v1/global')).status, 429)
   assert.equal(calls, 20)
 })
+
+test('search, chart and batch routes keep provider arguments bounded', async () => {
+  const {route, request} = await import('./provider.mjs')
+  assert.match(route('/v1/search/736f6c'),/query=sol&network=solana/)
+  assert.match(route('/v1/history/'+mint+'/7d'),/ohlcv\/hour.*168/)
+  assert.match(route('/v1/batch/'+mint), /tokens\/multi/)
+  for(const path of ['cap/2','search/61','search/6126','contract/../key','batch/'+mint+',bad',
+    'history/'+mint+'/max','history/'+mint+'/1h?limit=999','batch/'+Array(21).fill(mint).join(',')])
+    assert.equal(route('/v1/'+path),null)
+  for(const path of ['global','markets','cap/365','fx','movers','ecosystem','trending','hot-pools'])
+    assert.ok(route('/v1/'+path))
+  const result = await request(route('/v1/contract/usd-coin'),secret,async () =>
+    Response.json({id:'usd-coin',platforms:{solana:mint},links:['unused']}))
+  assert.deepEqual(JSON.parse(result.body).data,{id:'usd-coin',mint})
+})

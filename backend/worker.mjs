@@ -104,7 +104,7 @@ export class Budget extends DurableObject {
       return response(200, {authorized:true})
     }
     const hit = first('SELECT body FROM cache WHERE path=? AND expires>?', path, now)
-    if (hit) return response(200, JSON.parse(hit.body))
+    if (hit) return response(200, { ...JSON.parse(hit.body), cached: true })
     let task = this.pending.get(path)
     if (!task) {
       // Keep exact minute/day windows and count the current UTC day plus
