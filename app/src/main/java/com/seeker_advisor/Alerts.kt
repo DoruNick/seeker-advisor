@@ -1,0 +1,93 @@
+package com.seeker_advisor
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationCompat
+import com.seeker_advisor.core.*
+import com.seeker_advisor.feature.radar.*
+import java.math.BigDecimal
+import java.math.MathContext
+
+internal fun notifyRadar(context: Context, mint: String, text: String) {
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+        != PackageManager.PERMISSION_GRANTED) return
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.createNotificationChannel(NotificationChannel("radar","Crypto Radar",NotificationManager.IMPORTANCE_DEFAULT))
+    val note = NotificationCompat.Builder(context,"radar").setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Crypto Radar · " + mint.short()).setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).build()
+    manager.notify(mint.hashCode(),note)
+}
+
+@Composable
+internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int) {
+    val s = LocalSession.current
+    val context = LocalContext.current
+    val keys = List(6) { "alert:$mint:$it" }
+    val limits = keys.map { positive(s.get(it)) }
+    val rules = smartRules(quote, keys.mapIndexed { i,k -> limits[i].takeUnless { s.get("$k:off")=="1" } })
+    val history = remember(mint) { AlertHistory() }
+    val hits = rules.filter { it.state == AlertState.TRIGGERED }
+    val message = hits.joinToString("\n") { it.label + " " + s.money(it.limit) + " · " + s.money(it.actual) }
+    var popup by remember { mutableStateOf(false) }
+    var edit by rememberSaveable { mutableIntStateOf(-1) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(poll,fresh) {
+        if (fresh && history.update(rules)) {
+            popup = true
+            if (s.get("notify") == "1") notifyRadar(context,mint,message)
+        }
+        if (!fresh) popup = false
+    }
+    Block("Smart Alerts") {
+        Text(tr("Every ${s.seconds}s while Radar is open","La ${s.seconds}s cu Radar deschis"))
+        Text(tr("Last quote · ","Ultima cotație · ") + quote.observedAt.localTime())
+        rules.forEachIndexed { i, rule ->
+            val limit = limits[i] ?: return@forEachIndexed
+            val key = keys[i]
+            val enabled = s.get("$key:off") != "1"
+            val status = when {
+                !enabled -> tr("Disabled","Dezactivată")
+                !fresh || rule.actual == null -> tr("Waiting","În așteptare")
+                rule.state == AlertState.TRIGGERED -> tr("Triggered","Declanșată")
+                else -> tr("Active · Waiting","Activă · În așteptare")
+            }
+            HorizontalDivider()
+            Text(rule.label + " " + s.money(limit))
+            Line(status, s.money(rule.actual), if (fresh && rule.state == AlertState.TRIGGERED) accent(1) else LocalContentColor.current)
+            androidx.compose.foundation.layout.Row {
+                Switch(enabled,{ s.put("$key:off", if (it) "" else "1") })
+                TextButton(onClick = { edit = i; draft = s.factor?.multiply(limit)?.stripTrailingZeros()?.toPlainString().orEmpty() }) { Text(tr("Edit","Editează")) }
+                TextButton(onClick = { s.put(key,""); edit = -1 }) { Text(tr("Delete","Șterge")) }
+            }
+        }
+        if (edit < 0) OutlinedButton(onClick = { edit = limits.indexOfFirst { it == null }.coerceAtLeast(0); draft = "" }) {
+            Text(tr("Add alert","Adaugă alertă"))
+        } else {
+            Chips(rules.map { it.label }, edit) { edit = it; draft = "" }
+            OutlinedTextField(draft,{ draft=it.take(40) },label={ Text(tr("Threshold ","Prag ")+s.unit) })
+            val amount = positive(draft)
+            Button(enabled=amount!=null && s.factor != null, onClick={
+                val key = keys[edit]
+                s.put(key, amount!!.divide(s.factor!!,MathContext.DECIMAL128).toPlainString())
+                s.put("$key:off","")
+                edit = -1
+            }) { Text(if (limits[edit] == null) tr("Save","Salvează") else tr("Replace threshold","Înlocuiește pragul")) }
+            TextButton(onClick = { edit = -1 }) { Text(tr("Cancel","Anulează")) }
+        }
+        Button(enabled=fresh && rules.any { it.limit != null },onClick={ popup = true; history.update(rules) }) {
+            Text(tr("Check alerts now","Verifică alertele acum"))
+        }
+    }
+    if (popup && fresh) AlertDialog(onDismissRequest={popup=false},
+        title={Text("Crypto Radar · " + hits.size + tr(" triggered"," declanșate"))},
+        text={Text(message.ifEmpty { tr("No threshold met","Niciun prag atins") })},
+        confirmButton={TextButton(onClick={popup=false}) { Text("OK") }})
+}
