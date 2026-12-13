@@ -1,81 +1,132 @@
 package com.seeker_advisor.feature.guard
 
-import android.graphics.BitmapFactory
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.FileProvider
-import kotlinx.coroutines.*
-import java.io.File
-
-class MintPhotoProvider : FileProvider()
-
-private fun scanPhoto(file: File): String? {
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, options)
-    if (options.outWidth <= 0 || options.outHeight <= 0) return null
-    options.inJustDecodeBounds = false
-    options.inSampleSize = 1
-    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 2560)
-        options.inSampleSize *= 2
-    val image = BitmapFactory.decodeFile(file.path, options) ?: return null
-    val w = image.width
-    val h = image.height
-    val pixels = IntArray(w * h)
-    try {
-        image.getPixels(pixels, 0, w, 0, 0, w, h)
-    } finally {
-        image.recycle()
-    }
-    return decodeMint(w, h, pixels)
-}
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun Scanner(onMint: (String) -> Unit) {
     val context = LocalContext.current
-    val directory = File(context.cacheDir, "mint-camera")
-    var pending by rememberSaveable { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val photo = pending?.let { File(directory, it) }
-        pending = null
-        if (!ok) {
-            photo?.delete()
-        } else if (photo != null) {
-            reading = true
-            scope.launch {
-                try {
-                    val mint = withContext(Dispatchers.IO) { scanPhoto(photo) }
-                    failed = mint == null
-                    if (mint != null) onMint(mint)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    failed = true
-                } finally {
-                    photo.delete()
-                    reading = false
+    var scanning by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        denied = !it
+        scanning = it
+    }
+    OutlinedButton(onClick = {
+        denied = false
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED) scanning = true
+        else permission.launch(Manifest.permission.CAMERA)
+    }) { Text("Scan mint QR") }
+    if (denied) Text("Allow camera access in app settings or paste the mint below.")
+    if (scanning) {
+        Dialog(onDismissRequest = { scanning = false }) {
+            Surface(shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Scan mint QR", color = Color(guard.accent))
+                    CameraFeed(Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.8f)) {
+                        if (scanning) {
+                            scanning = false
+                            onMint(it)
+                        }
+                    }
+                    TextButton(onClick = { scanning = false }) { Text("Cancel") }
                 }
             }
         }
     }
-    OutlinedButton(enabled = !reading && pending == null, onClick = {
-        failed = false
+}
+
+@Composable
+private fun CameraFeed(modifier: Modifier, onMint: (String) -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val deliver by rememberUpdatedState(onMint)
+    var status by remember { mutableStateOf("Starting camera…") }
+    val preview = remember(context) {
+        PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+    }
+    AndroidView(factory = { preview }, modifier = modifier)
+    Text(status)
+    DisposableEffect(preview, owner) {
+        val active = AtomicBoolean(true)
+        val executor = Executors.newSingleThreadExecutor()
+        val main = ContextCompat.getMainExecutor(context)
+        val decoder = FrameDecoder()
+        val unavailable = "Camera unavailable. Close the scanner and retry or paste the mint."
+        val controller = LifecycleCameraController(context)
+        var lastFrame = 0L
         try {
-            directory.mkdirs()
-            val photo = File.createTempFile("mint-", ".jpg", directory)
-            pending = photo.name
-            camera.launch(FileProvider.getUriForFile(context, context.packageName + ".qr", photo))
-        } catch (_: Exception) {
-            pending?.let { File(directory, it).delete() }
-            pending = null
-            failed = true
+            controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+            controller.setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            controller.imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
+            controller.imageAnalysisResolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(ResolutionStrategy(Size(1280, 960),
+                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
+            controller.setImageAnalysisAnalyzer(executor) { frame ->
+                try {
+                    val now = SystemClock.elapsedRealtime()
+                    if (!active.get() || now - lastFrame < 150) return@setImageAnalysisAnalyzer
+                    lastFrame = now
+                    val plane = frame.planes.first()
+                    val crop = frame.cropRect
+                    val result = decoder.read(plane.buffer, plane.rowStride, plane.pixelStride,
+                        crop.left, crop.top, crop.width(), crop.height())
+                    main.execute {
+                        if (active.get() && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            when (result) {
+                                is ScanResult.Mint -> if (active.getAndSet(false)) deliver(result.address)
+                                ScanResult.Invalid -> status = "QR detected. Use a plain Solana mint, without a link."
+                                ScanResult.Searching -> status = "Scanning… Center the full QR. Tap to focus."
+                            }
+                        }
+                    }
+                } catch (_: RuntimeException) {
+                    main.execute { if (active.get()) status = unavailable }
+                } finally {
+                    frame.close()
+                }
+            }
+            preview.controller = controller
+            controller.bindToLifecycle(owner)
+            val ready = controller.initializationFuture
+            ready.addListener({
+                if (active.get() && runCatching { ready.get() }.isFailure) status = unavailable
+            }, main)
+        } catch (_: RuntimeException) {
+            status = unavailable
         }
-    }) { Text(if (reading) "Reading QR…" else "Scan mint QR") }
-    if (failed) Text("Could not read a plain mint address. Center the full QR in focus or paste the mint.")
+        onDispose {
+            active.set(false)
+            controller.clearImageAnalysisAnalyzer()
+            preview.controller = null
+            controller.unbind()
+            executor.shutdown()
+        }
+    }
 }
