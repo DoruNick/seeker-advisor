@@ -2,4 +2,4 @@ package com.seeker_advisor.feature.radar
 
 import com.seeker_advisor.core.Module
 
-val radar = Module("Crypto Radar", "Price, volume and liquidity alerts", 0xFF63F4C4)
+val radar = Module("Crypto Radar", "Monitor price, volume and liquidity.", 0xFF63E8C4)

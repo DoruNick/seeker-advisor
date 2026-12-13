@@ -9,7 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal fun accessMessage(e: Exception) = when ((e as? AccessError)?.status) {
-    401, 403, 409 -> "Check the phone clock and enter your invitation under Market access on Home."
+    401, 403, 409 -> "Check the phone clock and enter your invitation under Market access in Settings."
     429 -> "Usage or enrollment limit reached. Try later or contact the organizer."
     503 -> "Market gateway unavailable or not configured."
     else -> "Data unavailable. Check your connection and mint, then retry."

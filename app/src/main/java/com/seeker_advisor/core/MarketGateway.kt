@@ -6,6 +6,11 @@ import com.seeker_advisor.BuildConfig
 import java.net.URL
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import androidx.compose.runtime.mutableStateOf
+import java.io.IOException
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -34,7 +39,47 @@ class AccessError(val status: Int) : Exception()
 object SecureGateway : MarketGateway {
     suspend fun enroll(code: String) = read("enroll", code).getBoolean("authorized")
 
-    private suspend fun read(path: String, code: String? = null) = withContext(Dispatchers.IO) {
+    val access = mutableStateOf<Boolean?>(null)
+    val online = mutableStateOf<Boolean?>(null)
+    val cache = MarketCache<JSONObject>()
+    private val slots = Semaphore(3)
+    @Volatile private var cooldown = 0L
+
+    suspend fun health() {
+        online.value = withContext(Dispatchers.IO) {
+            val c = URL("https://${BuildConfig.MARKET_HOST}/health").openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 5000
+                c.readTimeout = 5000
+                c.instanceFollowRedirects = false
+                c.responseCode == 200 && c.inputStream.bufferedReader().use {
+                    JSONObject(it.readText()).optString("status") == "up"
+                }
+            } catch (_: Exception) { false } finally { c.disconnect() }
+        }
+    }
+
+    suspend fun read(path: String, code: String? = null): JSONObject {
+        if (code != null) return remote(path, code).also {
+            if (it.optBoolean("authorized")) { cache.clear(); access.value = true }
+        }
+        val ttl = when {
+            path.startsWith("search/") || path.endsWith("/info") -> 300_000L
+            path.startsWith("cap/") || path.startsWith("history/") -> 300_000L
+            else -> 60_000L
+        }
+        return cache.get(path, ttl) {
+            slots.withPermit {
+                if (System.currentTimeMillis() < cooldown) throw AccessError(429)
+                try { remote(path, null) } catch (_: IOException) {
+                    delay(1500)
+                    remote(path, null)
+                }
+            }
+        }
+    }
+
+    private suspend fun remote(path: String, code: String?) = withContext(Dispatchers.IO) {
         val host = BuildConfig.MARKET_HOST
         val endpoint = "/v1/$path"
         val connection = URL("https://$host$endpoint").openConnection() as HttpURLConnection
@@ -46,8 +91,16 @@ object SecureGateway : MarketGateway {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 4000
             connection.readTimeout = 11000
-            if (connection.responseCode != 200) throw AccessError(connection.responseCode)
+            val status = connection.responseCode
+            online.value = true
+            if (status == 429) cooldown = System.currentTimeMillis() + 60_000
+            if (status == 403 && code == null) { access.value = false; cache.clear() }
+            if (status != 200) throw AccessError(status)
+            if (code == null) access.value = true
             connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } catch (e: IOException) {
+            online.value = false
+            throw e
         } finally {
             connection.disconnect()
         }

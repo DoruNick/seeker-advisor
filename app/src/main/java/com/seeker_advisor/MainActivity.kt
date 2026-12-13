@@ -24,94 +24,204 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import com.seeker_advisor.core.SecureGateway
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
-            SeekerAdvisorTheme {
-                val viewModel: MainViewModel = viewModel()
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    WalletScreen(
-                        state = state,
-                        onConnect = { viewModel.connect(this) },
-                        onSignMessage = { viewModel.signMessage(this, "Seeker Advisor Devnet wallet test") },
-                        onDisconnect = { viewModel.disconnect() },
-                        modifier = Modifier.padding(innerPadding),
-                    )
+            val vm: MainViewModel = viewModel()
+            val state by vm.uiState.collectAsStateWithLifecycle()
+            val s = vm.session
+            CompositionLocalProvider(LocalSession provides s) {
+                SeekerAdvisorTheme(s.light) {
+                    key(s.reset) {
+                        Dashboard(state, { vm.connect(this) },
+                            { vm.signMessage(this, "Seeker Advisor Devnet wallet test") },
+                            { vm.disconnect() })
+                    }
+                    SeekerConnectDialogs(vm.dialogs)
                 }
-                SeekerConnectDialogs(viewModel.dialogs)
             }
         }
     }
 }
 
+private val icons = listOf(Icons.Rounded.Home, Icons.Rounded.Radar, Icons.Rounded.Shield,
+    Icons.Rounded.ShowChart, Icons.Rounded.MonitorHeart)
+private val modules = Destinations.modules
+
+@Composable internal fun accent(index: Int): Color {
+    val tint = if (index in 1..4) Color(modules[index - 1].accent) else Mint
+    return if (LocalSession.current.light) androidx.compose.ui.graphics.lerp(tint, Ink, .55f) else tint
+}
 
 @Composable
-fun WalletScreen(
-    state: WalletUiState,
-    onConnect: () -> Unit,
-    onSignMessage: () -> Unit,
-    onDisconnect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var route by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = Destinations.resolve(route)
-    BackHandler(selected != null) { route = null }
-    val links = LocalUriHandler.current
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Seeker Advisor", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("Monitor. Analyze. Protect.", color = Mint)
-        if (selected == null) {
-            Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SOLANA   /   DEVNET", color = Mint, style = MaterialTheme.typography.labelMedium)
-                    if (state.address == null) {
-                        SeekerConnectButton(onClick = onConnect, enabled = !state.isLoading)
-                    } else {
-                        Text("Wallet   ${state.address.take(6)}…${state.address.takeLast(6)}")
-                        Text("Message: Seeker Advisor Devnet wallet test", color = Muted)
-                        Button(onClick = onSignMessage, enabled = !state.isLoading) { Text("Sign message") }
-                        TextButton(onClick = onDisconnect, enabled = !state.isLoading) { Text("Disconnect") }
-                    }
-                    if (state.isLoading) LinearProgressIndicator()
-                    state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                }
-            }
-            AccessPanel()
-            Text("Explore", style = MaterialTheme.typography.titleLarge)
-            Destinations.modules.forEachIndexed { index, module ->
-                Surface(
-                    onClick = { route = module.title },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("0${index + 1}", color = Color(module.accent), fontWeight = FontWeight.Bold)
-                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                            Text(module.title, style = MaterialTheme.typography.titleMedium)
-                            Text(module.summary, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text("›", color = Color(module.accent), style = MaterialTheme.typography.headlineSmall)
-                    }
-                }
-            }
-            Text("Radar alerts are shown while monitoring.", style = MaterialTheme.typography.titleMedium)
-        } else {
-            TextButton(onClick = { route = null }) { Text("Back to home") }
-            Text(selected.title, color = Color(selected.accent), style = MaterialTheme.typography.headlineMedium)
-            Text(selected.summary)
-            MarketPanel(selected)
-        }
-        HorizontalDivider()
-        TextButton(onClick = { links.openUri("https://www.coingecko.com/en/api") }) {
-            Text("Data by CoinGecko API")
+internal fun Block(title: String = "", content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            content()
         }
     }
+}
+
+@Composable
+internal fun Line(name: String, value: String, color: Color = LocalContentColor.current) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1.25f), color, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    }
+}
+
+@Composable
+internal fun Logo(url: String?, symbol: String) {
+    val safe = url?.takeIf { it.startsWith("https://") && android.net.Uri.parse(it).host in
+        setOf("assets.geckoterminal.com","assets.coingecko.com","coin-images.coingecko.com","s2.coinmarketcap.com") }
+    Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+        if (safe == null) Text(symbol.take(2), fontSize = 11.sp)
+        else AsyncImage(safe, symbol, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
+    val s = LocalSession.current
+    LaunchedEffect(state.address) { s.wallet = state.address }
+    val page = s.page
+    val holder = rememberSaveableStateHolder()
+    BackHandler(page != 0) { s.go(if (page == 5) s.origin else 0) }
+    val names = listOf(tr("Home","Acasă"), "Radar", "Guard", "Recovery", "Pulse")
+    val links = LocalUriHandler.current
+    Scaffold(bottomBar = {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            names.forEachIndexed { index, name ->
+                val color = accent(index)
+                NavigationBarItem(selected = page == index, onClick = { s.go(index) },
+                    icon = { Icon(icons[index], null) }, label = { Text(name, fontSize = 11.sp, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = color, selectedTextColor = color,
+                        indicatorColor = color.copy(alpha = .14f)))
+            }
+        }
+    }) { padding ->
+        holder.SaveableStateProvider(page) {
+            Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (page == 0) Home(state)
+                else if (page == 5) Settings(state, connect, sign, disconnect)
+                else {
+                    val module = modules[page-1]
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(icons[page], null, Modifier.size(30.dp), tint = accent(page))
+                        Text(module.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                            color = accent(page))
+                    }
+                    Text(when(page) {
+                        2 -> tr("Scan. Verify. Protect.", "Scanează. Verifică. Protejează.")
+                        3 -> tr("Track. Calculate. Simulate.", "Urmărește. Calculează. Simulează.")
+                        4 -> tr("Monitor. Understand. Anticipate.", "Monitorizează. Înțelege. Anticipează.")
+                        else -> tr(module.summary, "Monitorizează prețul, volumul și lichiditatea.")
+                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MarketPanel(module)
+                }
+                HorizontalDivider()
+                TextButton(onClick = { links.openUri("https://www.coingecko.com/en/api") }) {
+                    Text("Data by CoinGecko API")
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun accessLabel() = when (SecureGateway.access.value) {
+    true -> tr("Active","Activ")
+    false -> tr("Inactive","Inactiv")
+    null -> tr("Unknown","Necunoscut")
+}
+
+@Composable
+private fun Home(state: WalletUiState) {
+    val s = LocalSession.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = RoundedCornerShape(14.dp), color = Mint) {
+            Icon(Icons.Rounded.TrackChanges, null, Modifier.padding(9.dp).size(28.dp), tint = Ink)
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text("SEEKER ADVISOR", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, letterSpacing = 1.sp)
+            Text("Monitor. Analyze. Protect.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = { s.go(5) }) { Icon(Icons.Rounded.Settings, "Settings") }
+    }
+    Surface(onClick = { s.go(5) }, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Line(if (state.address == null) tr("Wallet disconnected","Portofel deconectat") else
+                tr("Wallet connected","Portofel conectat"), listOfNotNull(state.address?.short(), "Devnet").joinToString(" · "))
+            Line(tr("Market access","Acces piață"), accessLabel(), accent(1))
+        }
+    }
+    Text(tr("Explore","Explorează"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    val descriptions = listOf("Monitorizează prețul, volumul și lichiditatea.", "Scanează și analizează riscurile.",
+        "Urmărește investițiile și simulează recuperarea.", "Înțelege piața cripto.")
+    for (row in 0..1) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (index in (row*2+1)..(row*2+2)) {
+            val item = modules[index-1]
+            val tone = accent(index)
+            Surface(onClick = { s.go(index) }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, tone.copy(alpha = .18f))) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icons[index], null, Modifier.size(36.dp).background(tone.copy(alpha=.12f),
+                            RoundedCornerShape(12.dp)).padding(6.dp), tint = tone)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Rounded.NorthEast, null, Modifier.size(17.dp), tint = tone)
+                    }
+                    Text(item.title, fontWeight = FontWeight.Bold, color = tone)
+                    Text(tr(item.summary, descriptions[index-1]), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    Block(tr("Market overview","Piața pe scurt")) {
+        Data("markets") { root ->
+            root.optJSONArray("data")?.objects()?.forEach { coin ->
+                val change = coin.num("price_change_percentage_24h")
+                val symbol = coin.optString("symbol").uppercase()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Logo(coin.str("image"),symbol)
+                    Text(symbol, fontWeight = FontWeight.Bold)
+                    Text(s.money(coin.num("current_price")),Modifier.weight(1f), fontSize = 13.sp)
+                    Text(change.show("%"), color = direction(change))
+                }
+            }
+        }
+        if (SecureGateway.access.value == false) TextButton(onClick = { s.go(5) }) {
+            Text(tr("Activate market access","Activează accesul"))
+        }
+    }
+}
+
+@Composable
+internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
+    Text("Wallet & Settings", style = MaterialTheme.typography.headlineSmall)
+    Block("Devnet") {
+        if (state.address == null) SeekerConnectButton(onClick = connect, enabled = !state.isLoading)
+        else {
+            Text(state.address.short())
+            Button(onClick = sign, enabled = !state.isLoading) { Text("Sign message") }
+            TextButton(onClick = disconnect) { Text("Disconnect") }
+        }
+        state.message?.let { Text(it) }
+    }
+    Block("Market access") { AccessPanel() }
 }

@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import com.funkatronics.encoders.Base58
 import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
 import com.solanamobile.seekerconnect.SeekerConnectConfig
@@ -29,6 +28,7 @@ data class WalletUiState(
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+    internal val session = Session(application)
 
     val dialogs = SeekerConnectDialogState()
 
@@ -49,7 +49,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         seekerConnect.authorization
-            .onEach { authorization -> _uiState.update { it.copy(address = authorization?.accounts?.firstOrNull()?.address) } }
+            .onEach { authorization -> _uiState.update { val next = authorization?.accounts?.firstOrNull()?.address; it.copy(address = next, message = it.message.takeIf { _ -> it.address == next }) } }
             .launchIn(viewModelScope)
         viewModelScope.launch { seekerConnect.restore() }
     }
@@ -68,7 +68,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ) {
                 "Signature verification failed."
             } else {
-                "Verified signature: ${Base58.encodeToString(signature)}"
+                "Signature verified"
             }
         }
     }

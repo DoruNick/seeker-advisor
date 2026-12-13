@@ -28,7 +28,7 @@ internal fun Instant.localTime(zone: ZoneId = ZoneId.systemDefault()): String =
 
 @Composable
 internal fun direction(value: BigDecimal?) = when (value?.signum()) {
-    1 -> Color(0xFF63F4A1)
+    1 -> Color(0xFF63E8A0)
     -1 -> Color(0xFFFF8585)
     else -> LocalContentColor.current
 }
