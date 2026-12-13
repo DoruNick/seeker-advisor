@@ -1,6 +1,10 @@
 package com.seeker_advisor
 
 import androidx.compose.material3.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
@@ -19,32 +23,47 @@ internal fun batchTokens(root: JSONObject) = root.optJSONArray("data")?.objects(
     val s = LocalSession.current
     val items = s.list("favorites")
     if (!full && items.isEmpty()) return
-    Block(if (full) "Watchlist" else tr("Favorites","Favorite")) {
+    Block(if (full) tr("Watchlist","Lista de urmărire") else tr("Favorites","Favorite")) {
         if (full) {
             var input by rememberSaveable { mutableStateOf("") }
-            OutlinedTextField(input,{input=it.trim().take(50)},singleLine=true,label={Text("Solana mint")})
-            OutlinedButton(enabled=validMint(input) && input !in items,onClick={
-                s.put("favorites",(items+input).joinToString(","))
-                input=""
-            }) { Text(tr("Add to watchlist","Adaugă la favorite")) }
+            OutlinedTextField(input,{input=it.trimStart().take(50)},singleLine=true,label={Text(tr("Name, symbol or mint","Nume, simbol sau mint"))})
+            Matches(input.trim()) { input=it }
+            val candidate=input.trim()
+            if(validMint(candidate)) Data("solana/$candidate/info") { root ->
+                val token=root.attrs()
+                if(token.str("address")==candidate) {
+                    TokenRow(token) { }
+                    OutlinedButton(enabled=candidate !in items,onClick={
+                        s.put("label:$candidate",token.optString("name")+" · "+token.optString("symbol"))
+                        s.put("favorites",(items+candidate).joinToString(","))
+                        input=""
+                    }) { Text(tr("Add to watchlist","Adaugă la favorite")) }
+                } else Text(tr("No Solana mint identified","Niciun mint Solana identificat"))
+            }
         }
         if (items.isEmpty()) Text(tr("No saved mints","Niciun token salvat"))
         if (!full) {
             Chips(items.map { s.get("label:$it",it.short()) },items.indexOf(s.selections[1])) { s.go(1,items[it]) }
         } else items.chunked(20).forEach { batch ->
             // Keep removal available even when prices cannot be loaded.
+            var metadata by remember(batch) { mutableStateOf<Map<String,JSONObject>>(emptyMap()) }
+            Data(batchPath(batch),refresh) { result ->
+                LaunchedEffect(result) { metadata = batchTokens(result) }
+            }
             var prices by remember(batch) { mutableStateOf<JSONObject?>(null) }
             Data(batchPath(batch).replace("batch/","watch/"),refresh) { result ->
                 LaunchedEffect(result) { prices = result.attrs() }
             }
             batch.forEach { mint ->
                 HorizontalDivider()
-                Text((s.get("label:$mint","Solana"))+" · "+mint.short())
+                val token = metadata[mint]
+                if (token!=null) TokenRow(token) { s.go(1,it) }
+                else Text(s.get("label:$mint","Solana")+" · "+mint.short())
                 Line(tr("Price","Preț"),s.money(prices?.optJSONObject("token_prices")?.num(mint)))
                 val change = prices?.optJSONObject("h24_price_change_percentage")?.num(mint)
-                Line("24h",change.show("%"),direction(change))
+                Line("24h",change.percent(),direction(change))
                 Favorite(mint)
-                OpenToken(mint)
+                if(token!=null) OpenToken(mint)
             }
         }
     }
@@ -60,23 +79,53 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
     .filter { it.num(field)?.signum() == (if (gain) 1 else -1) }
     .sortedByDescending { it.num(field)?.abs() }.take(5)
 
+internal fun contractMint(id: String, root: JSONObject): String? {
+    val data = root.optJSONObject("data") ?: return null
+    if(data.str("id") != id) return null
+    return data.str("mint")?.takeIf(::validMint)
+}
+
 @Composable private fun CoinLink(id: String) {
-    if (id == "solana") {
-        Text("Wrapped SOL · " + WSOL.short())
+    if (id=="solana") {
+        Text(tr("Native SOL · Wrapped SOL mint ","SOL nativ · mint Wrapped SOL ")+WSOL.short())
         OpenToken(WSOL)
         Favorite(WSOL)
     } else if (id.matches(Regex("[a-z0-9][a-z0-9-]{0,80}"))) {
         var check by rememberSaveable(id) { mutableStateOf(false) }
-        TextButton(onClick={check=!check}) { Text(tr("Solana compatibility","Compatibilitate Solana")) }
-        if (check) Data("contract/$id") { root ->
-            val mint = root.optJSONObject("data")?.str("mint")
-            if (mint != null && validMint(mint)) {
-                Text(mint)
+        if(!check) TextButton(onClick={check=true},contentPadding=PaddingValues(horizontal=4.dp)) {
+            Text(tr("Check Solana mint","Verifică mintul Solana"))
+        } else Data("contract/$id") { root ->
+            val mint = contractMint(id,root)
+            if (mint != null) {
+                Text(tr("Solana mint identified · ","Mint Solana identificat · ")+mint.short())
                 OpenToken(mint)
                 Favorite(mint)
-            } else Text(tr("No verified Solana mint available","Mint Solana indisponibil"))
+            } else Text(tr("No Solana mint identified","Niciun mint Solana identificat"))
+            TextButton(onClick={check=false}) { Text(tr("Close","Închide")) }
+        }
+    } else Text(tr("No Solana mint identified","Niciun mint Solana identificat"))
+}
+
+@Composable private fun MarketEntry(coin: JSONObject, field: String? = null) {
+    val symbol=coin.optString("symbol").uppercase()
+    val id=coin.optString("id")
+    var expanded by rememberSaveable(id) { mutableStateOf(false) }
+    Surface(onClick={expanded=!expanded}) {
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Logo(coin.str("image") ?: coin.str("thumb"),symbol)
+            Column(Modifier.weight(1f)) {
+                Text(symbol,style=MaterialTheme.typography.labelLarge)
+                Text(coin.optString("name"),style=MaterialTheme.typography.bodySmall)
+            }
+            if(field!=null) {
+                val delta=coin.num(field)
+                Text(delta.percent(),color=direction(delta))
+            }
+            Text(if(expanded) "−" else "+")
         }
     }
+    if(expanded) CoinLink(id)
 }
 
 @Composable private fun Ranking(rows: List<JSONObject>, field: String, gain: Boolean) {
@@ -85,9 +134,7 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
     if (ranked.isEmpty()) Text(tr("Not available","Indisponibil"))
     ranked.forEach { coin ->
         key(coin.optString("id")) {
-            val delta = coin.num(field)
-            Line(coin.optString("name")+" · "+coin.optString("symbol").uppercase(),delta.show("%"),direction(delta))
-            CoinLink(coin.optString("id"))
+            MarketEntry(coin,field)
         }
     }
 }
@@ -100,17 +147,17 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
         Data("global",refresh) { root ->
             val stats = root.getJSONObject("data").getJSONObject("data")
             val delta = stats.num("market_cap_change_percentage_24h_usd")
-            Line(tr("Global cap","Capitalizare"), s.money(stats.optJSONObject("total_market_cap")?.num("usd")))
-            Line("24h",delta.show("%"),direction(delta))
-            Line(tr("Volume 24h","Volum 24h"),s.money(stats.optJSONObject("total_volume")?.num("usd")))
+            Line(tr("Global cap","Capitalizare"), s.compact(stats.optJSONObject("total_market_cap")?.num("usd")))
+            Line("24h",delta.percent(),direction(delta))
+            Line(tr("Volume 24h","Volum 24h"),s.compact(stats.optJSONObject("total_volume")?.num("usd")))
             Text(tr("Market dominance","Dominanța pieței"))
             val values = stats.optJSONObject("market_cap_percentage")
             val shares = values?.let(::dominance)
-            if (shares == null) Line("BTC",values?.num("btc").show("%"))
+            if (shares == null) Line("BTC",values?.num("btc").percent())
             else {
                 val colors = listOf(Color(0xFFF7C577),Color(0xFFBCA5FF),Color(0xFF63E8C4),Color(0xFF536176))
                 Segments(colors.zip(shares),false)
-                listOf("BTC","ETH","SOL",tr("Others","Altele")).forEachIndexed { i,name -> Line(name,shares[i].show("%")) }
+                listOf("BTC","ETH","SOL",tr("Others","Altele")).forEachIndexed { i,name -> Line(name,shares[i].percent()) }
             }
         }
     }
@@ -125,7 +172,7 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
                     Text(s.money(coin.num("current_price")),style=MaterialTheme.typography.titleLarge)
                     listOf("24h","7d").forEach {
                         val change = coin.num("price_change_percentage_${it}_in_currency")
-                        Line(it,change.show("%"),direction(change))
+                        Line(it,change.percent(),direction(change))
                     }
                     val prices = coin.optJSONObject("sparkline_in_7d")?.optJSONArray("price")
                     Graph((0 until (prices?.length() ?: 0)).mapNotNull { i ->
@@ -137,8 +184,8 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
         }
     }
     Text(tr("Movers & trending","Evoluții și tendințe"),style=MaterialTheme.typography.titleLarge)
-    Chips(listOf("Global Market","Solana Ecosystem"),scope) { scope=it }
-    Block(if (scope==0) "24h · CoinGecko top 300" else "24h · Solana ecosystem · top 100 by market cap") {
+    Chips(listOf(tr("Global Market","Piața globală"),tr("Solana Ecosystem","Ecosistemul Solana")),scope) { scope=it }
+    Block(if (scope==0) "24h · CoinGecko top 300" else tr("24h · Solana ecosystem · top 100 by market cap","24h · Ecosistem Solana · top 100 după capitalizare")) {
         Data(if(scope==0) "movers" else "ecosystem",refresh) { root ->
             for (gain in listOf(true,false)) {
                 if(scope==0) Ranking(root.getJSONObject("data").optJSONArray(if(gain) "top_gainers" else "top_losers")
@@ -147,13 +194,12 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
             }
         }
     }
-    Block(if (scope==0) tr("Trending searches","Căutări populare") else "Trending pools · Solana") {
+    Block(if (scope==0) tr("Trending searches","Căutări populare") else tr("Trending pools · Solana","Pool-uri populare · Solana")) {
         Text(tr("Popularity is not a return ranking.","Popularitatea nu măsoară randamentul."))
         Data(if (scope==0) "trending" else "hot-pools",refresh) { json ->
             if (scope==0) json.getJSONObject("data").getJSONArray("coins").objects().take(7).forEach {
                 val coin = it.getJSONObject("item")
-                Text(coin.optString("name")+" · "+coin.optString("symbol"))
-                CoinLink(coin.optString("id"))
+                MarketEntry(coin)
             } else {
                 val base = json.getJSONObject("data").getJSONArray("data").objects().mapNotNull {
                     it.optJSONObject("relationships")?.optJSONObject("base_token")?.optJSONObject("data")
@@ -161,8 +207,12 @@ internal fun movers(rows: List<JSONObject>, gain: Boolean, field: String) = rows
                 }
                 val all = tokens(json).associateBy { it.optString("address") }
                 base.distinct().mapNotNull { all[it] }.take(7).forEach { token ->
-                    TokenRow(token) { s.go(1,it) }
-                    OpenToken(token.optString("address"))
+                    val mint=token.optString("address")
+                    key(mint) {
+                        var expanded by rememberSaveable { mutableStateOf(false) }
+                        TokenRow(token) { expanded=!expanded }
+                        if (expanded) OpenToken(mint)
+                    }
                 }
             }
         }

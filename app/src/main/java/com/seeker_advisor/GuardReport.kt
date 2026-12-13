@@ -70,8 +70,8 @@ private fun Explain(title: String, value: String, description: String) {
     val s = LocalSession.current
     val context = LocalContext.current
     var holderSummary by remember(mint,refresh) { mutableStateOf("Unknown") }
-    Block("GeckoTerminal Score") {
-        Text("Not a guarantee of token safety.", color=accent(3))
+    Block(tr("GeckoTerminal Score","Scor GeckoTerminal")) {
+        Text(tr("Not a guarantee of token safety.","Nu garantează siguranța tokenului."), color=accent(3))
         Data("solana/$mint/info",refresh) { json ->
             val a = json.attrs()
             LaunchedEffect(mint) {
@@ -91,17 +91,23 @@ private fun Explain(title: String, value: String, description: String) {
                     drawArc(color,180f,score.toFloat()*1.8f,false,origin,Size(r*2,r*2),style=Stroke(12.dp.toPx()))
                 }
             }
-            Text(score.show("/100"),style=MaterialTheme.typography.headlineMedium)
+            Text(score?.show("/100") ?: tr("Unknown","Necunoscut"),Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center,style=MaterialTheme.typography.headlineMedium)
             val fields = listOf(
-                Triple("Mint authority","mint_authority",tr("An active authority can mint more units.","O autoritate activă poate emite unități noi.")),
-                Triple("Freeze authority","freeze_authority",tr("An active authority can freeze token accounts.","Poate bloca conturile tokenului.")),
+                Triple(tr("Mint authority","Autoritate de emisiune"),"mint_authority",tr("An active authority can mint more units.","O autoritate activă poate emite unități noi.")),
+                Triple(tr("Freeze authority","Autoritate de blocare"),"freeze_authority",tr("An active authority can freeze token accounts.","Poate bloca conturile tokenului.")),
                 Triple("Honeypot","is_honeypot",tr("A positive signal indicates possible restrictions on selling.","Un semnal pozitiv indică posibile restricții la vânzare.")))
             Text(tr("Security analysis","Analiza securității"),style=MaterialTheme.typography.titleMedium)
             fields.forEach { (label,field,desc) -> Explain(label,flag(a,field),desc) }
+            fun localized(value: String) = when(value) {
+                "Yes" -> s.tr("Yes","Da")
+                "No" -> s.tr("No","Nu")
+                "Unknown" -> s.tr("Unknown","Necunoscut")
+                else -> value
+            }
             val report = listOf("Seeker Advisor · Token Guard", "Solana $mint",
-                "GeckoTerminal " + score.show("/100"), fields.joinToString("\n") { it.first+" "+flag(a,it.second) },
-                "Largest reported address: $holderSummary", "Not a guarantee of token safety.",
-                "Data by CoinGecko API · fetched " + json.stamp(), "Analysis: "+Instant.now().localTime()).joinToString("\n")
+                "GeckoTerminal " + localized(score.show("/100")), fields.joinToString("\n") { it.first+" "+localized(flag(a,it.second)) },
+                tr("Largest reported address","Adresa principală")+" · "+localized(holderSummary.trim()), tr("Not a guarantee of token safety.","Nu garantează siguranța tokenului."),
+                tr("Data by CoinGecko API · fetched ","Date CoinGecko API · preluate la ") + json.stamp(), tr("Analysis · ","Analiză · ")+Instant.now().localTime()).joinToString("\n")
             OutlinedButton(onClick = {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -112,40 +118,54 @@ private fun Explain(title: String, value: String, description: String) {
     }
     Block(tr("Holder distribution","Distribuția deținerilor")) {
         Data("solana/$mint/holders",refresh) { json ->
-            val holders = json.attrs().optJSONArray("holders")?.objects().orEmpty().sortedBy { it.optInt("rank",999) }
+            val holders = json.attrs().optJSONArray("holders")?.objects().orEmpty().sortedBy { it.optInt("rank",999) }.take(10)
             val first = holders.firstOrNull()
-            val largest = first?.num("percentage")
-            val top = holders.mapNotNull { it.num("percentage") }.takeIf { it.size == holders.size && it.isNotEmpty() }?.sumOf { it }
+            val largest = first?.num("percentage")?.takeIf { it.signum()>=0 && it<=100.toBigDecimal() }
+            val parts = holderParts(holders.map { it.num("percentage") })
+            val top = parts?.let { it[0]+it[1] }
             val label = first?.str("label").orEmpty()
             LaunchedEffect(largest) { holderSummary = largest.show("%")+" "+label }
-            if (largest != null && top != null && top <= 100.toBigDecimal() && top >= largest) {
-                val rest = 100.toBigDecimal()-top
-                Segments(listOf(accent(2) to largest,accent(4) to top-largest,Color(0xFF536176) to rest), true)
-                Line(tr("Other top addresses","Alte adrese din top"),(top-largest).show("%"),accent(4))
-                Line(tr("Other holders","Restul"),rest.show("%"))
+            val colors = listOf(accent(2),accent(4),if(s.light) Color(0xFF536176) else Color(0xFFAAB4C5))
+            if (parts!=null) Segments(colors.zip(parts),true)
+            val labels = listOf(tr("Largest address","Adresa principală"),
+                tr("Other top addresses","Alte adrese din top"),tr("Other holders","Restul deținătorilor"))
+            labels.forEachIndexed { index,name ->
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("●  ",color=colors[index])
+                    Line(name,parts?.get(index).percent(),colors[index])
+                }
             }
-            Line("Top " + holders.size, top.show("%"))
-            Explain(tr("Largest address ","Adresa principală ")+label,largest.show("%"),
+            HorizontalDivider()
+            Line("Top " + holders.size, top.percent())
+            Explain(tr("Largest address ","Adresa principală ")+label,largest.percent(),
                 tr("High concentration warrants review. Accounts may belong to pools or protocols, not individuals.",
                 "Concentrarea necesită verificare. Adresele pot aparține pool-urilor sau protocoalelor."))
         }
-        Text(tr("Up to 40 addresses, including pools and protocols.","Maximum 40 de adrese, inclusiv pool-uri și protocoale."))
+        Text(tr("Up to 10 addresses, including pools and protocols.","Maximum 10 de adrese, inclusiv pool-uri și protocoale."))
     }
     Block(tr("Market fundamentals","Date de piață")) {
         Data("solana/$mint/quote",refresh) { json ->
             val a = json.attrs()
-            Line(tr("Volume · 24h","Volum · 24h"),s.money(a.optJSONObject("h24_volume_usd")?.num(mint)))
-            Line(tr("Total reserves","Rezerve totale"),s.money(a.optJSONObject("total_reserve_in_usd")?.num(mint)))
+            Line(tr("Volume · 24h","Volum · 24h"),s.compact(a.optJSONObject("h24_volume_usd")?.num(mint)))
+            Line(tr("Total reserves","Rezerve totale"),s.compact(a.optJSONObject("total_reserve_in_usd")?.num(mint)))
         }
         Line(tr("Token age","Vârsta tokenului"),tr("Not available","Indisponibil"))
         Data("solana/$mint/pools",refresh) { json ->
             val pool = json.optJSONObject("data")?.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")
-            Text(pool?.str("name") ?: "Unknown")
+            Text(pool?.str("name") ?: tr("Unknown","Necunoscut"))
             val age = runCatching { Duration.between(Instant.parse(pool?.str("pool_created_at")),Instant.now()).toDays() }.getOrNull()
-            Line(tr("Pool age","Vârsta pool-ului"),age?.let { "$it "+tr("days","zile") } ?: "Unknown")
-            Line(tr("Pool liquidity","Lichiditate pool"),s.money(pool?.num("reserve_in_usd")))
+            Line(tr("Pool age","Vârsta pool-ului"),age?.let { "$it "+tr("days","zile") } ?: tr("Unknown","Necunoscut"))
+            Line(tr("Pool liquidity","Lichiditate pool"),s.compact(pool?.num("reserve_in_usd")))
             val tx = pool?.optJSONObject("transactions")?.optJSONObject("h24")
             Line(tr("Buys / sells · 24h","Cumpărări / vânzări · 24h"),(tx?.str("buys") ?: "—")+" / "+(tx?.str("sells") ?: "—"))
         }
     }
+}
+
+internal fun holderParts(percentages: List<BigDecimal?>): List<BigDecimal>? {
+    if(percentages.isEmpty() || percentages.any { it==null || it.signum()<0 }) return null
+    val known = percentages.filterNotNull()
+    val total = known.sumOf { it }
+    if(total>100.toBigDecimal()) return null
+    return listOf(known.first(),total-known.first(),100.toBigDecimal()-total)
 }

@@ -35,7 +35,15 @@ internal fun series(rows: JSONArray?, candles: Boolean): List<Tick> {
     val low = values.minOf { it.value }
     val range = (values.maxOf { it.value } - low).takeIf { it.signum() > 0 } ?: BigDecimal.ONE
     val color = direction(values.last().value - values.first().value)
+    val grid = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.20f)
+    if(!mini) Text("↑ "+s.compact(values.maxOf { it.value }),style=MaterialTheme.typography.labelSmall)
     Canvas(Modifier.fillMaxWidth().height(if (mini) 46.dp else 132.dp).padding(vertical=6.dp)) {
+        if(!mini) for(i in 0..2) {
+            val y=size.height*i/2
+            drawLine(grid,Offset(0f,y),Offset(size.width,y),1.dp.toPx())
+            val x=size.width*i/2
+            drawLine(grid,Offset(x,0f),Offset(x,size.height),1.dp.toPx())
+        }
         val path = Path()
         val duration = (values.last().at - values.first().at).coerceAtLeast(1)
         values.forEachIndexed { i, t ->
@@ -50,6 +58,16 @@ internal fun series(rows: JSONArray?, candles: Boolean): List<Tick> {
         drawPath(path,color,style=Stroke(2.dp.toPx()))
     }
     if (!mini) {
+        Text("↓ "+s.compact(low),style=MaterialTheme.typography.labelSmall)
+        val format = java.time.format.DateTimeFormatter.ofPattern(
+            if(values.last().at-values.first().at<=86400000L) "HH:mm" else "dd MMM",
+            if(s.ro) java.util.Locale.forLanguageTag("ro") else java.util.Locale.ENGLISH
+        ).withZone(java.time.ZoneId.systemDefault())
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            val start=values.first().at
+            for(i in 0..2) Text(format.format(Instant.ofEpochMilli(start+(values.last().at-start)*i/2)),
+                style=MaterialTheme.typography.labelSmall)
+        }
         Slider(pointer, { pointer = it })
         Text(s.money(selected.value))
         Text(Instant.ofEpochMilli(selected.at).localTime(),style = MaterialTheme.typography.bodySmall)

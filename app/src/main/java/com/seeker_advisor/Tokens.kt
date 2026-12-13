@@ -26,6 +26,7 @@ internal fun tokens(json: JSONObject, q: String = "") = json.optJSONObject("data
     .mapNotNull { it.optJSONObject("attributes") }
     .filter { validMint(it.optString("address")) && (it.optString("name").contains(q,true) ||
         it.optString("symbol").contains(q,true)) }.distinctBy { it.optString("address") }
+    .sortedByDescending { it.optString("symbol").equals(q,true) }
 
 @Composable internal fun Chips(labels: List<String>, current: Int, select: (Int) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,18 +69,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
             label = { Text(tr("Name, symbol or mint","Nume, simbol sau mint")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         val query = input.trim()
-        val key = queryKey(query)
-        var ready by remember(query) { mutableStateOf(false) }
-        if (key != null) {
-            LaunchedEffect(query) { delay(650); ready = true }
-            if (ready) Data("search/$key") { root ->
-                val found = tokens(root,query)
-                if (found.isEmpty()) Text(tr("No Solana matches","Niciun rezultat Solana"))
-                found.forEach { TokenRow(it, ::select) }
-            }
-        } else if (query.isNotBlank() && !validMint(query)) {
-            Text(tr("Use 2–31 characters or a valid mint.", "Introdu 2–31 caractere sau un mint valid."))
-        }
+        Matches(query,::select)
         Scanner(::select)
         Button(onClick = { if (query.isEmpty()) refresh() else select(query) },
             enabled = validMint(query) || (current.isNotEmpty() && query.isEmpty())) {
@@ -91,7 +81,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
 @Composable internal fun OpenToken(mint: String) {
     if (!validMint(mint)) return
     val s = LocalSession.current
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    FlowRow(Modifier.fillMaxWidth()) {
         listOf("Radar","Guard","Recovery").forEachIndexed { i, label ->
             if (s.page != i+1) TextButton(onClick = { s.go(i+1,mint) }) { Text(tr("Open in ","Deschide în ")+label) }
         }
@@ -131,4 +121,19 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
     TextButton(onClick = {
         s.put("favorites", (if (saved) favorites - mint else favorites + mint).joinToString(","))
     }) { Text(if (saved) tr("★ Saved","★ Salvat") else tr("☆ Favorite","☆ Favorit")) }
+}
+
+@Composable internal fun Matches(query: String, select: (String) -> Unit) {
+        val key = queryKey(query)
+        var ready by remember(query) { mutableStateOf(false) }
+        if (key != null) {
+            LaunchedEffect(query) { delay(650); ready = true }
+            if (ready) Data("search/$key") { root ->
+                val found = tokens(root,query)
+                if (found.isEmpty()) Text(tr("No Solana matches","Niciun rezultat Solana"))
+                found.forEach { TokenRow(it, select) }
+            }
+        } else if (query.isNotBlank() && !validMint(query)) {
+            Text(tr("Use 2–31 characters or a valid mint.", "Introdu 2–31 caractere sau un mint valid."))
+        }
 }
