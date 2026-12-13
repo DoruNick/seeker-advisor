@@ -36,7 +36,6 @@ object SecureGateway : MarketGateway {
 
     private suspend fun read(path: String, code: String? = null) = withContext(Dispatchers.IO) {
         val host = BuildConfig.MARKET_HOST
-        if (host.isEmpty()) throw AccessError(503)
         val endpoint = "/v1/$path"
         val connection = URL("https://$host$endpoint").openConnection() as HttpURLConnection
         try {

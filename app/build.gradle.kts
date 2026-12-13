@@ -3,8 +3,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
-val marketHost = providers.gradleProperty("marketHost").orElse("").get()
-require(marketHost.isEmpty() || Regex("""seeker-advisor\.[a-z0-9-]{1,63}\.workers\.dev""").matches(marketHost))
+val marketHost = "seeker-advisor.potoroacadorunicolae.workers.dev"
 
 android {
     namespace = "com.seeker_advisor"
@@ -15,8 +14,8 @@ android {
         applicationId = "com.seeker_advisor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

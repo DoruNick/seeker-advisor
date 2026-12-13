@@ -10,7 +10,7 @@ Use JDK 21, Android command-line tools, Android SDK 37.0 and an Android 8+ devic
 
 ```sh
 sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" platform-tools
-./gradlew -PmarketHost=seeker-advisor.YOUR-SUBDOMAIN.workers.dev testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew connectedDebugAndroidTest
 ```
@@ -29,7 +29,7 @@ Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose
 
 ### Test over HTTPS
 
-Replace YOUR-SUBDOMAIN with the deployed lowercase Cloudflare account subdomain before building. Only the public host belongs in the build. With no marketHost the build supports offline checks only. Do not distribute that build for evaluation.
+The app uses the fixed HTTPS host `seeker-advisor.potoroacadorunicolae.workers.dev`. Rotate exposed invitation codes in Workers Secrets before distribution. Never include invitations in builds.
 
 Open **Market access** on Home, enter the private invitation once and select **Activate**. Use automatic date and time. The device signs future requests with Android Keystore. Reinstalling can consume another invitation slot. No USB, wallet or wallet signature is required for markets.
 
