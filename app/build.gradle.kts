@@ -14,8 +14,9 @@ android {
         applicationId = "com.seeker_advisor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
+        buildConfigField("boolean","MAINNET_PAYMENTS","false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

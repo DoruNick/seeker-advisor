@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [development]
+    branches: [development, commercial-v1.8]
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,6 +56,16 @@ jobs:
           done
           adb shell input keyevent 82
           ./gradlew connectedDebugAndroidTest
+          for i in 1 2 3 4; do adb pull /sdcard/Download/checkin$i.png .; done
+      - name: Produce silent simulation walkthrough
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          ffmpeg -loglevel error -framerate 1/5 -start_number 1 -i checkin%d.png -vf "scale=720:-2,pad=iw:ih+86:0:86:color=0x0d111b,drawtext=text='Seeker Advisor   /   SKR payment simulation':fontsize=27:fontcolor=0x63e8c4:x=(w-text_w)/2:y=27,fps=24" -pix_fmt yuv420p -movflags +faststart -c:v libx264 -preset fast Check-in-demo.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Check-in-simulation
+          path: Check-in-demo.mp4
+          if-no-files-found: error
       - name: Summarize emulator assertions without device data
         if: always()
         run: |

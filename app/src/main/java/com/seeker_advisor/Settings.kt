@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 }
 
 @Composable
-internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
+internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit, daily:DailyAccess) {
     val s = LocalSession.current
     val links = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
@@ -67,14 +67,14 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
             })
             Button(onClick = sign, enabled = !state.isLoading) { Text(tr("Sign message","Semnează mesajul")) }
             TextButton(onClick = disconnect, enabled = !state.isLoading) { Text(tr("Disconnect","Deconectare")) }
-            SyncButton()
+            if(daily.active) SyncButton()
         }
         state.message?.takeUnless { it.startsWith("Signature") }?.let { Text(tr(it,"Operațiunea portofelului a eșuat.")) }
     }
     Block(tr("Market access","Acces piață")) {
         Line("CoinGecko",accessLabel())
         Line("Backend",when(SecureGateway.online.value) { true -> "Online"; false -> "Offline"; null -> "…" })
-        AccessPanel()
+
     }
     Block(tr("Preferences","Preferințe")) {
         Text(tr("Language","Limba"))
@@ -89,14 +89,16 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
         Text(tr("Radar refresh","Actualizare Radar"))
         val options = listOf(60L,120L,300L)
         Chips(options.map { "$it s" },options.indexOf(s.seconds)) { s.put("seconds",options[it].toString()) }
-        MonitoringControls()
+        if(daily.active) MonitoringControls()
     }
     Guide()
     Block(tr("Privacy & security","Confidențialitate și securitate")) {
         Text(tr("Background checks send public token mints to the market gateway. Thresholds stay on this device.",
             "În fundal se trimit adresele mint publice către serverul pieței. Pragurile rămân pe dispozitiv."))
-        Text(tr("Read-only portfolio. Private keys never accessed. Personal data stored locally. Sync sends public addresses and transaction IDs to Solana RPC. Market requests include token identifiers only, never your costs.",
-            "Portofoliu doar pentru citire. Cheile private nu sunt accesate. Datele personale rămân local. Sincronizarea transmite adrese publice și identificatori de tranzacții către Solana RPC. Costurile nu ajung la server."))
+        Text(tr("Daily Check-in sends your public wallet and proof to the access server. Payment references, confirmed signatures and access periods are stored there. Clearing local data does not delete blockchain records.",
+            "Check-in trimite adresa publică și dovada controlului către server. Referințele, semnăturile confirmate și perioadele de acces sunt păstrate pe server. Ștergerea locală nu elimină tranzacțiile din blockchain."))
+        Text(tr("Read-only portfolio. Private keys never accessed. Investment costs stored locally. Sync sends public addresses and transaction IDs to Solana RPC. Market requests never include your costs.",
+            "Portofoliu doar pentru citire. Cheile private nu sunt accesate. Costurile investițiilor rămân local. Sincronizarea transmite adrese publice și identificatori de tranzacții către Solana RPC. Costurile nu ajung la server."))
         TextButton(onClick={confirm=true},enabled=!state.isLoading) { Text(tr("Clear local data","Șterge datele locale")) }
     }
     if(confirm) AlertDialog(onDismissRequest={confirm=false},
@@ -108,6 +110,7 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
             RadarMonitor.schedule(context,false)
             notifications.cancelAll()
             disconnect()
+            daily.reset()
             s.clear()
         }) { Text(tr("Delete","Șterge")) }},
         dismissButton={TextButton(onClick={confirm=false}) { Text(tr("Cancel","Anulează")) }})

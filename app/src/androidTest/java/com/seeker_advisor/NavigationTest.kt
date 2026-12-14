@@ -8,7 +8,51 @@ import org.junit.Test
 class NavigationTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    // Only the instrumentation APK injects an in-memory status for offline UI tests.
+    private fun tester() {
+        ui.runOnIdle {
+            val daily=androidx.lifecycle.ViewModelProvider(ui.activity)[MainViewModel::class.java].daily
+            daily.reset()
+            com.seeker_advisor.core.SecureGateway.access.value=true
+            daily.pass=Pass(org.json.JSONObject().put("now",1L).put("until",86400001L)
+                .put("authorized",true).put("jury",true),android.os.SystemClock.elapsedRealtime())
+        }
+        ui.waitForIdle()
+    }
+
+    private fun frame(i:Int) {
+        ui.waitForIdle()
+        Thread.sleep(400)
+        val automation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            automation.executeShellCommand("screencap -p /sdcard/Download/checkin$i.png")
+        ).use { it.readBytes() }
+    }
+
+    @Test fun testPaymentDemo() {
+        ui.onNodeWithText("Check in with 6 SKR").assertIsNotEnabled()
+        ui.onNodeWithTag("tab-1").assertDoesNotExist()
+        ui.onNodeWithText("Submission Tester Access").performScrollTo()
+        frame(1)
+        tester()
+        ui.onNodeWithContentDescription("Settings").performClick()
+        ui.onNodeWithText("Payment Demo").performScrollTo()
+        frame(2)
+        ui.onNodeWithText("Payment Demo").performClick()
+        ui.onNodeWithText("Simulation only").assertIsDisplayed()
+        frame(3)
+        ui.onNodeWithText("Simulate approval").performClick()
+        ui.onNodeWithText("Simulated confirmation",substring=true).assertIsDisplayed()
+        frame(4)
+        ui.onNodeWithText("OK").performClick()
+        ui.onNodeWithText("Payment Demo").performClick()
+        ui.onNodeWithText("Decline").performClick()
+        ui.onNodeWithText("Simulation declined",substring=true).assertIsDisplayed()
+        ui.onNodeWithText("OK").performClick()
+    }
+
     @Test fun openEveryModuleAndReturn() {
+        tester()
         listOf("Crypto Radar","Token Guard","Recovery","Market Pulse").forEachIndexed { index,name ->
             ui.onNodeWithTag("module-${index+1}").performScrollTo().performClick()
             ui.onNodeWithTag("heading").assertTextEquals(name).assertIsDisplayed()
@@ -19,6 +63,7 @@ class NavigationTest {
     }
 
     @Test fun preserveSearchAcrossTabs() {
+        tester()
         ui.onNodeWithTag("tab-1").performClick()
         ui.onNode(hasSetTextAction()).performTextInput("S")
         ui.onNodeWithTag("tab-2").performClick()
@@ -34,6 +79,7 @@ class NavigationTest {
     }
 
     @Test fun settingsAndBack() {
+        tester()
         ui.onNodeWithTag("home-logo").assertIsDisplayed()
         ui.onNodeWithContentDescription("Settings").performClick()
         ui.onNodeWithText("Wallet & Settings").assertIsDisplayed()

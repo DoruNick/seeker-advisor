@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         setTheme(R.style.Theme_SeekerAdvisor)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (RadarMonitor.enabled(this)) RadarMonitor.schedule(this,true)
+
 
         setContent {
             val vm: MainViewModel = viewModel()
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalSession provides s) {
                 SeekerAdvisorTheme(s.light) {
                     key(s.reset) {
-                        Dashboard(state, { vm.connect(this) },
+                        Dashboard(vm,state, { vm.connect(this) },
                             { vm.signMessage(this, "Seeker Advisor Devnet wallet test") },
                             { vm.disconnect() })
                     }
@@ -104,16 +104,39 @@ internal fun Logo(url: String?, symbol: String) {
 }
 
 @Composable
-private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
+private fun Dashboard(vm:MainViewModel,state: WalletUiState, connect: () -> Unit, sign: () -> Unit, disconnect: () -> Unit) {
     val s = LocalSession.current
-    ExchangeRate(s)
+    val daily=vm.daily
+    val host=androidx.compose.ui.platform.LocalContext.current as ComponentActivity
+    LaunchedEffect(s.wallet,s.reset) {
+        while(daily.busy) kotlinx.coroutines.delay(100)
+        val address=s.wallet.orEmpty()
+        daily.request(address) { SecureGateway.daily("status",address) }
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(daily.pass) {
+        daily.tick=android.os.SystemClock.elapsedRealtime()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(daily.pass) {
+        while(daily.pass!=null) {
+            daily.tick=android.os.SystemClock.elapsedRealtime()
+            if(!daily.active) {
+                RadarMonitor.schedule(host,false)
+                SecureGateway.cache.clear()
+                if(s.page in 1..4) s.go(0)
+                break
+            }
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    if(daily.active) ExchangeRate(s)
     val page = s.page
     val holder = rememberSaveableStateHolder()
     BackHandler(page != 0) { s.go(if (page == 5) s.origin else 0) }
     val names = listOf(tr("Home","Acasă"), "Radar", "Guard", "Recovery", "Pulse")
     val links = LocalUriHandler.current
     Scaffold(bottomBar = {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        if(daily.active) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
             names.forEachIndexed { index, name ->
                 val color = accent(index)
                 NavigationBarItem(modifier = Modifier.testTag("tab-$index"), selected = page == index, onClick = { s.go(index) },
@@ -123,11 +146,17 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
             }
         }
     }) { padding ->
-        holder.SaveableStateProvider(if (page == 3) "portfolio-"+s.wallet else page) {
+        holder.SaveableStateProvider(if(!daily.active && page!=5) "checkin" else if (page == 3) "portfolio-"+s.wallet else page) {
             Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (page == 0) Home(state)
-                else if (page == 5) Settings(state, connect, sign, disconnect)
+                if(page==5) {
+                    Settings(state,connect,sign,disconnect,daily)
+                    CheckInPanel(vm,host,connect,false)
+                } else if(!daily.active) {
+                    Brand()
+                    CheckInPanel(vm,host,connect,true)
+                } else if(page==0) Home(state,daily)
+
                 else MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
                     primary = accent(page),
                     onPrimary = if(s.light) Color.White else Ink,
@@ -165,7 +194,7 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
 }
 
 @Composable
-private fun Home(state: WalletUiState) {
+private fun Brand() {
     val s = LocalSession.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(androidx.compose.ui.res.painterResource(R.drawable.seeker_emblem), null,
@@ -177,6 +206,11 @@ private fun Home(state: WalletUiState) {
         }
         IconButton(onClick = { s.go(5) }) { Icon(Icons.Rounded.Settings, tr("Settings","Setări")) }
     }
+}
+@Composable private fun Home(state:WalletUiState,daily:DailyAccess) {
+    val s=LocalSession.current
+    Brand()
+    DailySummary(daily)
     Surface(onClick = { s.go(5) }, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Line(if (state.address == null) tr("Wallet disconnected","Portofel deconectat") else

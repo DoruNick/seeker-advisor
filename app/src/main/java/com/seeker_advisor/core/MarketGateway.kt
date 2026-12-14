@@ -37,7 +37,9 @@ private fun JSONObject.time() = Instant.parse(getString("fetchedAt"))
 class AccessError(val status: Int) : Exception()
 
 object SecureGateway : MarketGateway {
-    suspend fun enroll(code: String) = read("enroll", code).getBoolean("authorized")
+    @Volatile internal var wallet=""
+    internal suspend fun daily(op:String, address:String, proof:String="", code:String?=null) =
+        remote(op,code,address,proof,true)
 
     val access = mutableStateOf<Boolean?>(null)
     val online = mutableStateOf<Boolean?>(null)
@@ -81,13 +83,13 @@ object SecureGateway : MarketGateway {
         }
     }
 
-    private suspend fun remote(path: String, code: String?) = withContext(Dispatchers.IO) {
+    private suspend fun remote(path: String, code: String?, address:String=wallet, proof:String="", control:Boolean=false) = withContext(Dispatchers.IO) {
         val host = BuildConfig.MARKET_HOST
-        val endpoint = "/v1/$path"
+        val endpoint = "/v2/$path"
         val connection = URL("https://$host$endpoint").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = if (code == null) "GET" else "POST"
-            signedHeaders(deviceKeys(), host, endpoint, code).forEach { (name, value) ->
+            signedHeaders(deviceKeys(), host, endpoint, code,address,proof).forEach { (name, value) ->
                 connection.setRequestProperty(name, value)
             }
             connection.instanceFollowRedirects = false
@@ -98,7 +100,7 @@ object SecureGateway : MarketGateway {
             if (status == 429) cooldown = System.currentTimeMillis() + 60_000
             if (status == 403 && code == null) { access.value = false; cache.clear() }
             if (status != 200) throw AccessError(status)
-            if (code == null) access.value = true
+            if (!control && code == null) access.value = true
             connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         } catch (e: IOException) {
             online.value = false

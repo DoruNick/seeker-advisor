@@ -1,6 +1,10 @@
 package com.seeker_advisor
 
 import android.app.Application
+import com.funkatronics.encoders.Base58
+import com.seeker_advisor.core.SecureGateway
+import com.solanamobile.seekerconnect.AuthorizationCache
+import com.solanamobile.seekerconnect.StoredAuthorization
 import com.seeker_advisor.core.validWalletSignature
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
@@ -30,6 +34,7 @@ data class WalletUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val session = Session(application)
 
+    internal val daily=DailyAccess(application)
     private var generation = 0
     val dialogs = SeekerConnectDialogState()
 
@@ -54,6 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val next = authorization?.accounts?.firstOrNull()?.address
                 if (session.wallet != next) {
                     generation++
+                    daily.reset()
                     session.editing = null
                     session.wallet = next
                     _uiState.update { it.copy(address = next, message = null) }
@@ -61,6 +67,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             .launchIn(viewModelScope)
         viewModelScope.launch { seekerConnect.restore() }
+    }
+
+    // A Mainnet authorization must never replace the restored Devnet authorization.
+    private val payments by lazy {
+        SeekerConnect(
+            SeekerConnectConfig(identity=DappIdentity("Seeker Advisor","https://github.com/DoruNick/seeker-advisor","favicon.ico"),
+                chain="solana:mainnet"),
+            MwaSeekerLink(getApplication<Application>()),
+            object:AuthorizationCache {
+                private var auth:StoredAuthorization?=null
+                override suspend fun get()=auth
+                override suspend fun set(authorization:StoredAuthorization) { auth=authorization }
+                override suspend fun clear() { auth=null }
+            }, dialogs)
+    }
+
+    internal fun authenticate(host:ComponentActivity)=viewModelScope.launch {
+        val wallet=session.wallet ?: return@launch
+        val version=generation
+        daily.request(wallet) {
+            val text=SecureGateway.daily("challenge",wallet).getString("message")
+            require(text.startsWith("Seeker Advisor | Daily Check-in\nWallet ownership only. No transaction.\n$wallet\n"))
+            val bytes=text.encodeToByteArray()
+            val sig=seekerConnect.signMessages(host,listOf(wallet),listOf(bytes)).single()
+            check(version==generation && session.wallet==wallet && validWalletSignature(wallet,bytes,sig))
+            SecureGateway.daily("prove",wallet,Base58.encodeToString(sig))
+        }
+    }
+
+    internal fun confirm(host:ComponentActivity)=viewModelScope.launch {
+        val wallet=session.wallet ?: return@launch
+        val order=daily.order ?: return@launch
+        daily.order=null
+        val version=generation
+        daily.request(wallet) {
+            check(BuildConfig.MAINNET_PAYMENTS && daily.pass?.enabled==true && !daily.active)
+            val tx=transfer(order,wallet)
+            val account=payments.connect(host).accounts.first().address
+            check(account==wallet && version==generation)
+            val status=SecureGateway.daily("status",wallet)
+            check(status.getBoolean("pending") && !status.getBoolean("authorized") &&
+                status.optBoolean("enabled") && session.wallet==wallet && version==generation)
+            payments.signAndSendTransactions(host,listOf(tx)).single()
+            var result=SecureGateway.daily("recover",wallet)
+            repeat(4) {
+                if(result.optBoolean("pending")) {
+                    kotlinx.coroutines.delay(6000)
+                    result=SecureGateway.daily("recover",wallet)
+                }
+            }
+            result
+        }
     }
 
     fun connect(host: ComponentActivity) = host.lifecycleScope.launch {
@@ -84,6 +142,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun disconnect() = viewModelScope.launch {
+        daily.reset()
+        runCatching { SecureGateway.daily("logout","") }
         perform { seekerConnect.disconnect(); null }
     }
 

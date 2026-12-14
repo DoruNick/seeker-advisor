@@ -24,13 +24,14 @@ private fun rawSignature(der: ByteArray): ByteArray {
     return raw
 }
 
-fun signedHeaders(keys: KeyPair, host: String, path: String, code: String?): Map<String, String> {
+fun signedHeaders(keys: KeyPair, host: String, path: String, code: String?, wallet:String="", proof:String=""): Map<String, String> {
     val encoder = Base64.getEncoder()
     val key = encoder.encodeToString(keys.public.encoded)
     val nonce = UUID.randomUUID().toString().replace("-", "")
     val time = System.currentTimeMillis().toString()
     val method = if (code == null) "GET" else "POST"
-    val message = listOf("SA1", host, method, path, time, nonce, key).joinToString("\n").toByteArray()
+    val fields = listOf("SA1", host, method, path, time, nonce, key)
+    val message = (if(path.startsWith("/v2/")) fields+listOf(wallet,proof) else fields).joinToString("\n").toByteArray()
     val signer = Signature.getInstance("SHA256withECDSA")
     signer.initSign(keys.private)
     signer.update(message)
@@ -38,6 +39,8 @@ fun signedHeaders(keys: KeyPair, host: String, path: String, code: String?): Map
         "X-SA-Key" to key, "X-SA-Time" to time, "X-SA-Nonce" to nonce,
         "X-SA-Signature" to encoder.encodeToString(rawSignature(signer.sign()))
     )
+    if(wallet.isNotBlank()) headers["X-SA-Wallet"]=wallet
+    if(proof.isNotBlank()) headers["X-SA-Wallet-Proof"]=proof
     if (code != null) {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(code.toByteArray(), "HmacSHA256"))

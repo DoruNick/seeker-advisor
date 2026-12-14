@@ -21,15 +21,15 @@ internal fun accessMessage(e: Exception, ro: Boolean = false) = if(ro) when((e a
 }
 
 @Composable
-internal fun AccessPanel() {
+internal fun AccessPanel(daily:DailyAccess) {
     val s = LocalSession.current
     var open by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    OutlinedButton(enabled = !busy, onClick = { open = !open; code = "" }) {
-        Text(tr("Market access","Acces piață"))
+    TextButton(enabled = !busy && !daily.busy, onClick = { open = !open; code = "" }) {
+        Text(tr("Submission Tester Access","Acces pentru evaluatori"))
     }
     if (open) {
         Text(tr("Activate once per device. Use only your private invitation, never a wallet seed.","Activează o dată pe dispozitiv. Folosește doar invitația, niciodată fraza de recuperare."))
@@ -42,7 +42,9 @@ internal fun AccessPanel() {
             message = ""
             scope.launch {
                 try {
-                    check(SecureGateway.enroll(invitation))
+                    val wallet=s.wallet.orEmpty()
+                    daily.request(wallet) { SecureGateway.daily("enroll",wallet,code=invitation) }
+                    check(daily.pass?.jury==true)
                     message = s.tr("Market access activated","Acces activat")
                     open = false
                 } catch (e: CancellationException) {

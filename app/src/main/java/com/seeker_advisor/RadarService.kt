@@ -81,7 +81,7 @@ internal object RadarMonitor {
     suspend fun check(c: Context) = lock.withLock {
         val p = prefs(c)
         val now = System.currentTimeMillis()
-        if (!enabled(c) || p.getLong("pause",0)>now) return@withLock
+        if (!enabled(c) || p.getLong("pause",0)>now || !monitoringAllowed(c)) return@withLock
         val all = p.all
         val mints = all.keys.filter { it.startsWith("alert:") && it.count { ch -> ch==':' }==2 &&
             all["$it:off"]!="1" && (all[it] as? String)?.toBigDecimalOrNull()?.signum()==1 }
