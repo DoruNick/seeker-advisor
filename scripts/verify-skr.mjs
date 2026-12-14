@@ -31,3 +31,19 @@ for(const result of checks) if(result.status==='rejected') {
   console.error('::error::',result.reason.message.slice(0,160))
   process.exitCode=1
 }
+
+// No private key and no sendTransaction. Simulate an unfunded ephemeral payer
+// against the Devnet test mint. The network must reject before any transfer.
+const {from58}=await import('../backend/checkin.mjs')
+const testMint='4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
+const bytes=()=>crypto.getRandomValues(new Uint8Array(32))
+const payer=bytes()
+const message=Buffer.from([1,0,2,5,...payer,...bytes(),...bytes(),...from58(testMint),
+  ...from58('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),...bytes(),1,4,4,1,3,2,0,10,12,128,141,91,0,0,0,0,0,6])
+const encoded=Buffer.concat([Buffer.of(1),Buffer.alloc(64),message]).toString('base64')
+const sim=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({jsonrpc:'2.0',id:1,method:'simulateTransaction',
+    params:[encoded,{encoding:'base64',replaceRecentBlockhash:true,sigVerify:false}]})})
+const result=await sim.json()
+console.log('::notice::Devnet test USDC, unfunded simulation only',JSON.stringify(result.result?.value?.err))
+assert.ok(['AccountNotFound','InsufficientFundsForFee'].includes(result.result?.value?.err))

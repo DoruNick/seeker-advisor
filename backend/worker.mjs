@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { init, access, operations } from './checkin.mjs'
 import { route, request } from './provider.mjs'
 
 const bytes = s => new TextEncoder().encode(s)
@@ -20,7 +21,7 @@ async function authenticate(req, env, url, enroll) {
     { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'])
   // Canonical identity prevents alternate encodings bypassing per-key limits.
   if (btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('spki', key)))) !== id) return
-  const message = bytes(['SA1', url.host, req.method, url.pathname, time, nonce, id].join('\n'))
+  const message = bytes(['SA1', url.host, req.method, url.pathname, time, nonce, id, ...(url.pathname.startsWith('/v2/') ? [get('wallet'),get('wallet-proof')] : [])].join('\n'))
   if (!await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, key, decode(get('signature')), message)) return
   let role
   if (enroll) {
@@ -33,7 +34,7 @@ async function authenticate(req, env, url, enroll) {
     }
     if (!role) return
   }
-  return { id, nonce, role, time: Number(time), path: url.pathname }
+  return { id, nonce, role, wallet:get('wallet').slice(0,45),signature:get('wallet-proof').slice(0,90), time: Number(time), path: url.pathname }
 }
 
 export default {
@@ -41,8 +42,10 @@ export default {
     const url = new URL(req.url)
     if (url.protocol !== 'https:' || url.search || (req.body && req.headers.get('content-length') !== '0')) return response(400)
     if (url.pathname === '/health') return response(200, {status:'up'})
-    const enroll = url.pathname === '/v1/enroll'
-    if (req.method !== (enroll ? 'POST' : 'GET') || (!enroll && !route(url.pathname))) return response(404)
+    const v2 = url.pathname.startsWith('/v2/')
+    const enroll = url.pathname === '/v1/enroll' || url.pathname === '/v2/enroll'
+    const allowed = v2 ? operations.includes(url.pathname.slice(4)) || route('/v1/'+url.pathname.slice(4)) : route(url.pathname)
+    if (req.method !== (enroll ? 'POST' : 'GET') || (!enroll && !allowed)) return response(404)
     if (!env.COINGECKO_API_KEY?.trim() || (!validCode(env.JURY_CODE) && !validCode(env.OWNER_CODE)) ||
         env.JURY_CODE === env.OWNER_CODE) return response(503)
     const auth = await authenticate(req, env, url, enroll).catch(() => null)
@@ -68,9 +71,13 @@ export class Budget extends DurableObject {
       CREATE TABLE IF NOT EXISTS daily(bucket INTEGER PRIMARY KEY, total INTEGER, jury INTEGER);
       CREATE TABLE IF NOT EXISTS cache(path TEXT PRIMARY KEY, expires INTEGER, body TEXT);
       CREATE TABLE IF NOT EXISTS campaign(epoch TEXT PRIMARY KEY, started INTEGER)`)
+    init(this.run)
   }
 
-  async handle({id, nonce, role, time, path}) {
+  async handle(auth) {
+    let {id, nonce, role, time, path}=auth
+    const modern=path.startsWith('/v2/')
+    if(modern) id='v2:'+id
     const epochs = {}
     for (const name of ['JURY_CODE', 'OWNER_CODE']) {
       if (validCode(this.env[name])) epochs[name] = btoa(String.fromCharCode(
@@ -80,9 +87,24 @@ export class Budget extends DurableObject {
     const run = this.run
     const first = (...a) => run(...a).toArray()[0]
     if (Math.abs(now - time) > 60000) return response(401)
+    let jury=false
+    if(modern) {
+      run('DELETE FROM events WHERE t<=?',now-day)
+      if(first('SELECT 1 FROM events WHERE id=? AND nonce=?',id,nonce)) return response(409)
+      const count=since=>first('SELECT count(*) n FROM events WHERE id=? AND t>?',id,since).n
+      if(count(now-60000)>=20 || count(now-day)>=500 ||
+        first('SELECT count(*) n FROM events WHERE t>?',now-60000).n>=240) return response(429)
+      run('INSERT INTO events VALUES(?,?,?)',id,nonce,now)
+      const epoch=epochs.JURY_CODE && 'v2:'+epochs.JURY_CODE
+      const result=await access(this.ctx.storage,run,{...auth,id},epoch,now)
+      if(!result.market) return response(result.status,result.data)
+      jury=result.jury
+      if(jury && count(now-day)>100) return response(429)
+      path='/v1/'+path.slice(4)
+    } else {
     const previous = first('SELECT epoch FROM devices WHERE id=?', id)?.epoch
     const epoch = role ? epochs[role] : previous
-    const jury = epoch === epochs.JURY_CODE
+    jury = epoch === epochs.JURY_CODE
     if (!epoch || (!jury && epoch !== epochs.OWNER_CODE)) return response(403)
     if (jury) {
       const start = first('SELECT started FROM campaign WHERE epoch=?', epoch)?.started ?? now
@@ -102,6 +124,7 @@ export class Budget extends DurableObject {
     if (role) {
       run('INSERT OR REPLACE INTO devices VALUES(?,?)', id, epoch)
       return response(200, {authorized:true})
+    }
     }
     const hit = first('SELECT body FROM cache WHERE path=? AND expires>?', path, now)
     if (hit) return response(200, { ...JSON.parse(hit.body), cached: true })

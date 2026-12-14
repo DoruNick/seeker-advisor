@@ -8,13 +8,13 @@ const random = () => randomBytes(24).toString('hex')
 const bindings = { COINGECKO_API_KEY: random(), JURY_CODE: random(), OWNER_CODE: random() }
 const device = () => generateKeyPairSync('ec', { namedCurve:'prime256v1' })
 const enroll = '/v1/enroll'
-function signed(keys, path, code, timestamp = Date.now()) {
+function signed(keys, path, code, timestamp = Date.now(), wallet="", proof="") {
   const id = keys.publicKey.export({format:'der',type:'spki'}).toString('base64')
   const nonce = randomBytes(16).toString('hex')
   const method = code ? 'POST' : 'GET'
-  const msg = Buffer.from(['SA1', host, method, path, timestamp, nonce, id].join('\n'))
+  const msg = Buffer.from(['SA1', host, method, path, timestamp, nonce, id,...(path.startsWith('/v2/')?[wallet,proof]:[])].join('\n'))
   const headers = {
-    'x-sa-key': id, 'x-sa-nonce': nonce, 'x-sa-time': String(timestamp),
+    'x-sa-wallet':wallet,'x-sa-wallet-proof':proof,'x-sa-key': id, 'x-sa-nonce': nonce, 'x-sa-time': String(timestamp),
     'x-sa-signature': sign('sha256', msg, {key:keys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64')
   }
   if (code) headers['x-sa-proof'] = createHmac('sha256', code).update(msg).digest('base64')
@@ -111,4 +111,23 @@ test('jury campaign caps new devices and does not lock out the owner', async t =
   assert.equal(await send(enroll,signed(device(),enroll,bindings.JURY_CODE)),429)
   assert.equal(await send(enroll,signed(first,enroll,bindings.JURY_CODE)),200)
   assert.equal(await send(enroll,signed(device(),enroll,bindings.OWNER_CODE)),200)
+})
+
+test('v2 tester access is isolated from legacy grants, owner codes and cached data',async t=>{
+  const {send,calls,restart}=await setup(t)
+  const old=device(),fresh=device()
+  const check=(key,path,code)=>send(path,signed(key,path,code))
+  assert.equal(await check(old,enroll,bindings.OWNER_CODE),200)
+  assert.equal(await check(old,'/v1/global'),200)
+  assert.equal(await check(old,'/v2/global'),403)
+  assert.equal(await check(old,'/v2/enroll',bindings.OWNER_CODE),403)
+  assert.equal(await check(fresh,'/v2/enroll',bindings.JURY_CODE),200)
+  assert.equal(await check(fresh,'/v1/global'),403)
+  assert.equal(await check(fresh,'/v2/global'),200)
+  assert.equal(calls(),1)
+  assert.equal(await check(fresh,'/v2/order'),403)
+  await restart()
+  assert.equal(await check(fresh,'/v2/global'),200)
+  await restart({...bindings,JURY_CODE:random()})
+  assert.equal(await check(fresh,'/v2/global'),403)
 })

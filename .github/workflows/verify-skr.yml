@@ -17,3 +17,10 @@ jobs:
           node-version: "24"
       - run: npm install --ignore-scripts --no-save @solana-mobile/skr-domain@1.1.1 @solana/kit@5.5.1
       - run: node scripts/verify-skr.mjs
+      - name: Observe public gateway deployment
+        if: always()
+        run: |
+          for path in health v1/global v2/status; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' "https://seeker-advisor.potoroacadorunicolae.workers.dev/$path")
+            echo "::notice::$path HTTP $status"
+          done
