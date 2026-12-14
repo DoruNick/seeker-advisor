@@ -8,26 +8,26 @@ const config={commitment:'finalized'}
 const checks=await Promise.allSettled([
   (async()=>{
     const result=await resolveSkrDomain(rpc,'deceneus.skr',config)
-    console.log('deceneus.skr owner matches',result?.owner===owner)
+    console.log('::notice::','deceneus.skr owner matches',result?.owner===owner)
     assert.equal(result?.owner,owner)
   })(),
   (async()=>{
     const {value}=await rpc.getAccountInfo(mint,{...config,encoding:'jsonParsed'}).send()
-    console.log('SKR',mint,value.owner,value.data.parsed.info.decimals)
+    console.log('::notice::','SKR',mint,value.owner,value.data.parsed.info.decimals)
     assert.equal(value.data.parsed.info.decimals,6)
     assert.equal(value.data.parsed.type,'mint')
     const accounts=await rpc.getTokenAccountsByOwner(owner,{mint},{...config,encoding:'jsonParsed'}).send()
-    console.log('Recipient token accounts',accounts.value.map(a=>a.pubkey))
+    console.log('::notice::','Recipient token accounts',accounts.value.map(a=>a.pubkey))
   })(),
   (async()=>{
     const dev=createSolanaRpc('https://api.devnet.solana.com')
     const test=address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')
     const {value}=await dev.getAccountInfo(test,{...config,encoding:'jsonParsed'}).send()
-    console.log('Devnet test USDC only',value.owner,value.data.parsed.info.decimals)
+    console.log('::notice::','Devnet test USDC only',value.owner,value.data.parsed.info.decimals)
     assert.equal(value.data.parsed.info.decimals,6)
   })()
 ])
 for(const result of checks) if(result.status==='rejected') {
-  console.error(result.reason.message)
+  console.error('::error::',result.reason.message.slice(0,160))
   process.exitCode=1
 }
