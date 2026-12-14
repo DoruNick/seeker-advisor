@@ -10,7 +10,15 @@ Developed by Deceneus
 
 Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). Android uses a signed HTTPS gateway for live market tools. See the [Worker setup](backend/README.md).
 
-See the [1.7 changes and device checklist](CHANGELOG.md). Use the [signed test release](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) for in-place upgrades from 1.6. Compare the downloaded APK with its SHA-256 file.
+## SKR Daily Check-in
+
+**Seeker Advisor — Pay only when you need it.**
+
+6 SKR. 24 hours. Full access.
+
+No subscription. No automatic renewal.
+
+Version 1.8 (9) is a test build with commercial Mainnet payments disabled. Read [Payment Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
 
 ## Install and test
 
@@ -23,7 +31,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew connectedDebugAndroidTest
 ```
 
-The [Android workflow](https://github.com/DoruNick/seeker-advisor/actions/workflows/android.yml) is configured to upload a debug APK as Seeker-Advisor-Devnet. After a successful build, download and unzip the artifact. CI debug keys can differ from the published certificate. Keep your existing installation and use the signed pre-release for upgrades.
+The [Android workflow](https://github.com/DoruNick/seeker-advisor/actions/workflows/android.yml) builds and tests the project. Use the original signing certificate for upgrades. Verify the SHA-256 before installation.
 
 Open each module and use Back to return home. The UI test covers these routes. For manual wallet testing, use a test account and [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) on an isolated Android device or emulator. Never import a real seed. Connect, compare the account, select Sign message and check the exact text “Seeker Advisor Devnet wallet test” before approving. Check the signature response, repeat with rejection, disconnect and relaunch to verify the account is cleared. No transfer or transaction signing is requested.
 
@@ -39,7 +47,7 @@ Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose
 
 The app uses the fixed HTTPS host `seeker-advisor.potoroacadorunicolae.workers.dev`. Rotate exposed invitation codes in Workers Secrets before distribution. Never include invitations in builds.
 
-Open **Settings → Market access** from Home, enter the private invitation once and select **Activate**. Use automatic date and time. The device signs future requests with Android Keystore. Reinstalling can consume another invitation slot. No USB, wallet or wallet signature is required for markets.
+Use **Submission Tester Access** from Daily Check-in for the private invitation. Keep automatic date and time enabled. Developer access requires verification of wallet ownership. The updated Worker must serve /v2 routes before testing.
 
 Select **Refresh market data** in each module. For a public wrapped SOL mint use `So11111111111111111111111111111111111111112`. Never enter private keys or seed phrases.
 
@@ -54,6 +62,6 @@ Enable notifications and **Background monitoring** in Settings. Allow notificati
 
 **Start fast mode** while the app is visible to run a data-sync foreground service with an ongoing notification. It targets 60, 120 or 300 seconds between checks. Processing takes extra time. Android can suspend the CPU or network with the screen off. Android 15 and later generally limit background data-sync services to six hours per 24 hours for this target SDK. After timeout, process termination or reboot, the periodic job remains scheduled and fast mode needs manual restart. Stopping fast mode leaves periodic monitoring enabled. Disable background monitoring to stop both. After Force Stop, reopen the app to restore scheduling. Neither mode works with the device off.
 
-Checks share cached quotes with Radar, rotate through up to four enabled mints per cycle and pause on quota errors. Each uncached mint can use one request per cycle. A single mint at one-minute intervals can consume the 100-request Jury daily allowance in about 100 minutes, sooner with other activity. Use longer intervals or periodic mode to conserve quota. Only public mint identifiers and device authentication are needed for checks. Thresholds and trigger history remain local. A triggered condition re-arms when a valid reading no longer meets the threshold.
+Checks share cached quotes with Radar, rotate through up to four enabled mints per cycle and pause on quota errors. Each uncached mint can use one request per cycle. A single mint at one-minute intervals can consume the 100-request Jury daily allowance in about 100 minutes, sooner with other activity. Use longer intervals or periodic mode to conserve quota. Checks also verify the access session and can include the authenticated public wallet address. Thresholds and trigger history remain local. A triggered condition re-arms when a valid reading no longer meets the threshold.
 
 Install an update signed with the same certificate to keep local data and device authorization. The GitHub Actions runner signs its own debug builds separately.

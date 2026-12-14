@@ -1,5 +1,12 @@
 # Seeker Advisor
 
+## 1.8 (9) · Daily Check-in test build
+
+- Added a single bilingual access screen for the four existing modules, free tester enrollment, an explicitly simulated payment demo and wallet ownership verification for the developer.
+- Added signed v2 gateway routes, isolated sessions, server-clock expiry, persistent receipts and check-in recovery. The legacy gateway remains available for 1.7.
+- Suspended automatic monitoring when access ends. Saved rules, investments, favorites and settings remain on device.
+- Disabled Mainnet payments in Android and the Worker pending approval and commercial rights verification. See [the acceptance checklist](DAILY-CHECK-IN.md).
+
 ## 1.7 (8) · Test release
 
 - Explore real price and capitalization histories with time-scaled grids, five Y labels, touch inspection, local timestamps and observed ranges. A period can contain partial history. Missing values are never filled with synthetic quotes.
