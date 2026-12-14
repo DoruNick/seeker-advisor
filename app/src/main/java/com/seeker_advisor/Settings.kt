@@ -1,6 +1,12 @@
 package com.seeker_advisor
 
 import android.app.NotificationManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -144,6 +150,9 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
         }) { Text(tr("Delete","Șterge")) }},
         dismissButton={TextButton(onClick={confirm=false}) { Text(tr("Cancel","Anulează")) }})
     Block(tr("About","Despre")) {
+        Image(painterResource(R.drawable.seeker_advisor_official_logo), null,
+            Modifier.align(Alignment.CenterHorizontally).size(208.dp).testTag("about-logo"),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         Text("SEEKER ADVISOR · "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")")
         Text("Monitor. Analyze. Protect.")
         Text(tr("Developed by Deceneus","Dezvoltat de Deceneus"))

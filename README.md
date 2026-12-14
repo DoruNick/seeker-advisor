@@ -1,6 +1,12 @@
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/seeker_advisor_official_logo.webp" width="320" alt="Seeker Advisor — Monitor. Analyze. Protect." />
+</p>
+
 # Seeker Advisor
 
 Monitor. Analyze. Protect.
+
+Developed by Deceneus
 
 Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). Android uses a signed HTTPS gateway for live market tools. See the [Worker setup](backend/README.md).
 

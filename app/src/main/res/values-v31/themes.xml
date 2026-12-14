@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.SeekerAdvisor.Launch" parent="Theme.SeekerAdvisor">
+        <item name="android:windowSplashScreenBackground">@color/launch_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_safe</item>
+    </style>
+</resources>

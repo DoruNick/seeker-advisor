@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_SeekerAdvisor)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (RadarMonitor.enabled(this)) RadarMonitor.schedule(this,true)
@@ -167,9 +168,9 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
 private fun Home(state: WalletUiState) {
     val s = LocalSession.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = RoundedCornerShape(14.dp), color = Mint) {
-            Icon(Icons.Rounded.TrackChanges, null, Modifier.padding(9.dp).size(28.dp), tint = Ink)
-        }
+        Image(androidx.compose.ui.res.painterResource(R.drawable.seeker_emblem), null,
+            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).testTag("home-logo"),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text("SEEKER ADVISOR", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, letterSpacing = 1.sp)
             Text("Monitor. Analyze. Protect.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

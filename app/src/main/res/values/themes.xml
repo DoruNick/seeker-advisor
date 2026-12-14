@@ -1,5 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-
+    <color name="launch_surface">#F1F3FA</color>
     <style name="Theme.SeekerAdvisor" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.SeekerAdvisor.Launch" parent="Theme.SeekerAdvisor">
+        <item name="android:windowBackground">@drawable/launch_screen</item>
+    </style>
 </resources>

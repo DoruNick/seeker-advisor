@@ -27,8 +27,11 @@ class NavigationTest {
     }
 
     @Test fun settingsAndBack() {
+        ui.onNodeWithTag("home-logo").assertIsDisplayed()
         ui.onNodeWithContentDescription("Settings").performClick()
         ui.onNodeWithText("Wallet & Settings").assertIsDisplayed()
+        ui.onNodeWithTag("about-logo").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Developed by Deceneus").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Clear local data").performScrollTo().performClick()
         ui.onNodeWithText("Cancel").performClick()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
