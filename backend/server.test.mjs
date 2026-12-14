@@ -95,3 +95,14 @@ test('watch quotes include daily change and restrict batch size', async t => {
   for (const interval of ['1h','24h','7d','30d'])
     assert.match(route('/v1/history/' + mint + '/' + interval), /ohlcv/)
 })
+
+test('only approved major histories, candle periods and ranking windows', async () => {
+  const { route } = await import('./provider.mjs')
+  for (const id of ['bitcoin','ethereum','solana']) for (const days of [1,7,30,90,365])
+    assert.equal(route('/v1/chart/'+id+'/'+days), '/coins/'+id+'/market_chart?vs_currency=usd&days='+days)
+  for (const p of ['chart/other/365','chart/solana/5','movers/90d','movers/7d?x=1','chart/bitcoin/365/'])
+    assert.equal(route('/v1/'+p), null)
+  for (const p of ['1h','7d','30d','1y']) assert.ok(route('/v1/movers/'+p).includes('duration='+p+'&top_coins=300'))
+  assert.match(route('/v1/history/'+mint+'/1y'), /day.*365/)
+  assert.match(route('/v1/history/'+mint+'/90d'), /day.*90/)
+})
