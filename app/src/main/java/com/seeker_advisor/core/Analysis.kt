@@ -21,7 +21,7 @@ private val decimal = Regex("""[0-9]+([.,][0-9]+)?""")
 
 fun positive(input: String): BigDecimal? {
     val text = input.trim()
-    if (text.length !in 1..40) return null
+    if (text.isEmpty()) return null
     val normalized = if (decimal.matches(text)) text else {
         val separator = grouped.matchEntire(text)?.groupValues?.get(1) ?: return null
         val parts = text.split(separator)

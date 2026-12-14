@@ -111,7 +111,7 @@ import org.json.JSONObject
                 if (row.estimated) Text(s.tr("Jupiter · USDC outflow ≈ USD. Check transfers, fees and the USDC peg.","Jupiter · USDC cheltuit ≈ USD. Verifică transferurile, taxele și paritatea."))
             }
             Row {
-                TextButton(onClick={s.go(3,row.mint); s.editing=row.id}) { Text(tr("Analyze / Edit","Analiză / Editare")) }
+                TextButton(onClick={s.go(3,if(row.native) NATIVE_SOL else row.mint); s.editing=row.id}) { Text(tr("Analyze / Edit","Analiză / Editare")) }
                 TextButton(onClick={remove=row}) { Text(tr("Delete","Șterge")) }
             }
         }
@@ -132,7 +132,7 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
 
 @Composable internal fun Investment(mint: String, price: BigDecimal?) {
     val s = LocalSession.current
-    val record = s.visible().find { it.id==s.editing && it.mint==mint }
+    val record = s.visible().find { it.id==s.editing && (if(it.native) NATIVE_SOL else it.mint)==mint }
     if (s.editing!=null && record==null) { Text(s.tr("Select a holding from the active wallet.","Alege o poziție din portofelul activ.")); return }
     val rate = s.factor ?: return
     key(record?.id,record?.quantity,record?.cost) {
@@ -152,7 +152,7 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
         val paid = if (!changed && record != null && !useAverage) record.cost else if (useAverage) quantity?.let { entered?.times(it) } else entered
         val goal = positive(target)?.over(rate)
         Block(tr("Investment","Investiție")) {
-            OutlinedTextField(qty,{qty=it.take(40)},readOnly=record?.owner?.isNotEmpty()==true,
+            OutlinedTextField(qty,{qty=it},readOnly=record?.owner?.isNotEmpty()==true,
                 label={ Text(tr("Quantity held","Cantitate deținută")) }, isError=qty.isNotBlank() && quantity==null)
             val labels = listOf(tr("Total cost","Cost total"),tr("Average price","Preț mediu"))
             Chips(labels,if(useAverage) 1 else 0) { i ->
@@ -161,7 +161,7 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
                     useAverage=i==1
                 }
             }
-            OutlinedTextField(cost,{cost=it.take(40);changed=true},label={Text(labels[if(useAverage) 1 else 0]+" · "+s.unit)},
+            OutlinedTextField(cost,{cost=it;changed=true},label={Text(labels[if(useAverage) 1 else 0]+" · "+s.unit)},
                 isError=cost.isNotBlank() && entered==null)
             if (paid == null) Text(tr("Unknown cost basis","Cost necunoscut"))
             else if(quantity!=null) {
@@ -185,8 +185,17 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
             }
         }
         Block(tr("Price simulator","Simulator de preț")) {
-            OutlinedTextField(target,{ target=it.take(40) },label={Text(tr("Target price","Preț țintă")+" · "+s.unit)},
+            OutlinedTextField(target,{ target=it },label={Text(tr("Target price","Preț țintă")+" · "+s.unit)},
                 isError=target.isNotBlank() && goal==null)
+            Hints(price,goal) { target=it }
+            if(quantity!=null && paid!=null) TextButton(onClick={target=(paid.over(quantity)*rate).entry()}) {
+                Text(tr("Use break-even","Folosește pragul de recuperare")+" · "+s.money(paid.over(quantity)))
+            }
+            var compare by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick={compare=!compare}) { Text(tr("Compare with history","Compară cu istoricul")+if(compare) " −" else " +") }
+            if(compare) {
+                if(mint==NATIVE_SOL) CoinChart("solana",0,target=goal) else History(mint,0,goal)
+            }
             if (price!=null) {
                 val ratio = goal?.over(price)?.toFloat() ?: 1f
                 Slider(ratio.coerceIn(.01f,5f),{ target=(price*rate*it.toString().toBigDecimal()).round(MathContext(12)).entry() },valueRange=.01f..5f)
@@ -203,15 +212,16 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
             Button(enabled=quantity!=null && (cost.isBlank() || paid!=null) && (target.isBlank() || goal!=null),
                 onClick={
                     val id = record?.id ?: UUID.randomUUID().toString()
-                    val item = Holding(id,mint,quantity!!,paid,record?.owner.orEmpty(),record?.native==true,
+                    val item = Holding(id,if(mint==NATIVE_SOL) WSOL else mint,quantity!!,paid,record?.owner.orEmpty(),mint==NATIVE_SOL,
                         record?.estimated==true && !changed,goal)
                     s.save(s.holdings().filterNot { it.id==id }+item)
                     s.editing=id
                 }) { Text(tr("Save investment","Salvează investiția")) }
         }
         Block(tr("Average cost simulator","Simulator de cost mediu")) {
-            val extra = Amount(tr("Additional investment","Investiție suplimentară")+" · "+s.unit)?.over(rate)
-            val buy = Amount(tr("Simulated purchase price","Preț ipotetic")+" · "+s.unit)?.over(rate)
+            Help(Topic.SIM)
+            val extra = Amount(tr("Additional investment","Investiție suplimentară")+" · "+s.unit,paid,true)?.over(rate)
+            val buy = Amount(tr("Simulated purchase price","Preț ipotetic")+" · "+s.unit,price)?.over(rate)
             if (quantity!=null && paid!=null && extra!=null && buy!=null) {
                 val a = average(quantity,paid,extra,buy)
                 Line(tr("Additional tokens","Tokenuri suplimentare"),a.extra.entry())

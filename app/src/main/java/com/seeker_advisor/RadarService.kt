@@ -33,6 +33,8 @@ internal object RadarMonitor {
     val fast = mutableStateOf(false)
     private fun prefs(c: Context) = c.getSharedPreferences("advisor",Context.MODE_PRIVATE)
 
+    fun scheduled(c: Context) = c.getSystemService(JobScheduler::class.java).getPendingJob(JOB)!=null
+
     fun schedule(c: Context, enabled: Boolean) {
         val scheduler = c.getSystemService(JobScheduler::class.java)
         if (!enabled) {
@@ -49,16 +51,15 @@ internal object RadarMonitor {
         prefs(c).getString("notify","")=="1" && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     // All callers run on Main. Persist the transition before issuing one notification per mint.
-    fun evaluate(c: Context, mint: String, quote: Quote) {
+    fun evaluate(c: Context, mint: String, quote: Quote): Boolean {
         val p = prefs(c)
-        if(p.getString("notify","")!="1") return
         val s = Session(c)
         val keys = List(6) { "alert:$mint:$it" }
         val rules = smartRules(quote,keys.map { k ->
             s.get(k).toBigDecimalOrNull()?.takeIf { it.signum()>0 && s.get("$k:off")!="1" }
         })
         val stamp = "observed:$mint"
-        if (quote.observedAt.toEpochMilli() < p.getLong(stamp,0)) return
+        if (quote.observedAt.toEpochMilli() < p.getLong(stamp,0)) return false
         val edit = p.edit().putLong(stamp,quote.observedAt.toEpochMilli())
         val lines = mutableListOf<String>()
         val fx = if (s.eur) p.getString("fxRate",null)?.toBigDecimalOrNull() else null
@@ -73,7 +74,8 @@ internal object RadarMonitor {
             }
         }
         edit.apply()
-        if(lines.isNotEmpty()) notifyRadar(c,mint,lines.joinToString("\n"))
+        if(lines.isNotEmpty() && s.get("notify")=="1") notifyRadar(c,mint,lines.joinToString("\n"))
+        return lines.isNotEmpty()
     }
 
     suspend fun check(c: Context) = lock.withLock {
@@ -83,7 +85,7 @@ internal object RadarMonitor {
         val all = p.all
         val mints = all.keys.filter { it.startsWith("alert:") && it.count { ch -> ch==':' }==2 &&
             all["$it:off"]!="1" && (all[it] as? String)?.toBigDecimalOrNull()?.signum()==1 }
-            .map { it.split(':')[1] }.distinct().filter(::validMint).sortedBy { p.getLong("checked:$it",0) }
+            .map { it.split(':')[1] }.distinct().filter(::assetKey).sortedBy { p.getLong("checked:$it",0) }
         val interval = Session(c).seconds*1000
         // Reserve headroom for interactive requests and rotate across large sets.
         for(mint in mints.take(4)) {

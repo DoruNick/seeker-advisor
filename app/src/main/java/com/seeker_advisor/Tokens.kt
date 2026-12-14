@@ -58,7 +58,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
         if (seen != transfer) { input = ""; seen = transfer }
     }
     fun select(mint: String) {
-        if (!validMint(mint)) return
+        if (!assetKey(mint)) return
         input = ""
         if (page == 3) s.editing = null
         s.selections[page] = mint
@@ -69,6 +69,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
             label = { Text(tr("Name, symbol or mint","Nume, simbol sau mint")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         val query = input.trim()
+        if (query.equals("sol",true) || query.equals("solana",true)) TextButton(onClick={select(NATIVE_SOL)}) { Text(tr("Solana · Native SOL","Solana · SOL nativ")) }
         Matches(query,::select)
         Scanner(::select)
         Button(onClick = { if (query.isEmpty()) refresh() else select(query) },
@@ -79,7 +80,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
 }
 
 @Composable internal fun OpenToken(mint: String) {
-    if (!validMint(mint)) return
+    if (!assetKey(mint)) return
     val s = LocalSession.current
     FlowRow(Modifier.fillMaxWidth()) {
         listOf("Radar","Guard","Recovery").forEachIndexed { i, label ->
@@ -120,7 +121,7 @@ internal fun TokenRow(attributes: JSONObject, onSelect: (String) -> Unit) {
     val saved = mint in favorites
     TextButton(onClick = {
         s.put("favorites", (if (saved) favorites - mint else favorites + mint).joinToString(","))
-    }) { Text(if (saved) tr("★ Saved","★ Salvat") else tr("☆ Favorite","☆ Favorit")) }
+    }) { Text(if (saved) tr("★ Remove favorite","★ Elimină din favorite") else tr("☆ Favorite","☆ Favorit")) }
 }
 
 @Composable internal fun Matches(query: String, select: (String) -> Unit) {

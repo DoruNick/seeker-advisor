@@ -9,6 +9,8 @@ import java.time.Instant
 import org.json.*
 import kotlinx.coroutines.CancellationException
 
+const val NATIVE_SOL = "native-sol"
+internal fun assetKey(value: String) = value == NATIVE_SOL || validMint(value)
 const val WSOL = "So11111111111111111111111111111111111111112"
 
 internal class Session(context: Context) {
@@ -25,7 +27,7 @@ internal class Session(context: Context) {
     val selections = mutableStateMapOf<Int, String>()
     val transfers = mutableStateMapOf<Int, Int>()
     fun go(index: Int, mint: String? = null) {
-        if (mint != null && validMint(mint) && index in 1..3) {
+        if (mint != null && assetKey(mint) && index in 1..3) {
             if (index == 3) editing = null
             selections[index] = mint
             transfers[index] = (transfers[index] ?: 0) + 1
@@ -41,7 +43,7 @@ internal class Session(context: Context) {
         prefs.edit().putString(key, value).apply()
         revision++
     }
-    fun list(key: String) = get(key).split(",").filter(::validMint)
+    fun list(key: String) = get(key).split(",").filter { validMint(it) || (key=="favorites" && it==NATIVE_SOL) }.distinct()
     fun clear() {
         prefs.edit().clear().apply()
         SecureGateway.cache.clear()
@@ -78,7 +80,7 @@ internal fun JSONObject.stamp() = Instant.parse(getString("fetchedAt")).localTim
 internal fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 
 @Composable
-internal fun Data(path: String, refresh: Int = 0, content: @Composable (JSONObject) -> Unit) {
+internal fun Data(path: String, refresh: Int = 0, showStamp: Boolean = true, unavailable: String? = null, content: @Composable (JSONObject) -> Unit) {
     val api = SecureGateway
     var value by remember(path) { mutableStateOf(api.cache.peek(path)) }
     val romanian = LocalSession.current.ro
@@ -98,14 +100,15 @@ internal fun Data(path: String, refresh: Int = 0, content: @Composable (JSONObje
         finally { loading = false }
     }
     if (loading) LinearProgressIndicator()
-    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    failure?.let { Text(unavailable ?: it, color = MaterialTheme.colorScheme.error) }
     value?.let {
         val label = when {
             failure != null -> tr("Stale", "Date vechi")
             cached -> tr("Cached", "Din cache")
             else -> tr("Updated", "Actualizat")
         }
-        Text("$label · " + it.stamp(), style = MaterialTheme.typography.labelSmall,
+        if(!showStamp && (failure!=null || cached)) Text(label,style=MaterialTheme.typography.labelSmall)
+        if(showStamp) Text("$label · " + it.stamp(), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         content(it)
     }

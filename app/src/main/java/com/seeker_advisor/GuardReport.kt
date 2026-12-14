@@ -71,6 +71,7 @@ private fun Explain(title: String, value: String, description: String) {
     val context = LocalContext.current
     var holderSummary by remember(mint,refresh) { mutableStateOf("Unknown") }
     Block(tr("GeckoTerminal Score","Scor GeckoTerminal")) {
+        Help(Topic.SCORE)
         Text(tr("Not a guarantee of token safety.","Nu garantează siguranța tokenului."), color=accent(3))
         Data("solana/$mint/info",refresh) { json ->
             val a = json.attrs()
@@ -107,7 +108,7 @@ private fun Explain(title: String, value: String, description: String) {
             val report = listOf("Seeker Advisor · Token Guard", "Solana $mint",
                 "GeckoTerminal " + localized(score.show("/100")), fields.joinToString("\n") { it.first+" "+localized(flag(a,it.second)) },
                 tr("Largest reported address","Adresa principală")+" · "+localized(holderSummary.trim()), tr("Not a guarantee of token safety.","Nu garantează siguranța tokenului."),
-                tr("Data by CoinGecko API · fetched ","Date CoinGecko API · preluate la ") + json.stamp(), tr("Analysis · ","Analiză · ")+Instant.now().localTime()).joinToString("\n")
+                tr("Powered by CoinGecko API · fetched ","Date CoinGecko API · preluate la ") + json.stamp(), tr("Analysis · ","Analiză · ")+Instant.now().localTime()).joinToString("\n")
             OutlinedButton(onClick = {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -117,6 +118,7 @@ private fun Explain(title: String, value: String, description: String) {
         }
     }
     Block(tr("Holder distribution","Distribuția deținerilor")) {
+        Help(Topic.HOLDERS)
         Data("solana/$mint/holders",refresh) { json ->
             val holders = json.attrs().optJSONArray("holders")?.objects().orEmpty().sortedBy { it.optInt("rank",999) }.take(10)
             val first = holders.firstOrNull()
@@ -144,6 +146,7 @@ private fun Explain(title: String, value: String, description: String) {
         Text(tr("Up to 10 addresses, including pools and protocols.","Maximum 10 de adrese, inclusiv pool-uri și protocoale."))
     }
     Block(tr("Market fundamentals","Date de piață")) {
+        Help(Topic.LIQUIDITY)
         Data("solana/$mint/quote",refresh) { json ->
             val a = json.attrs()
             Line(tr("Volume · 24h","Volum · 24h"),s.compact(a.optJSONObject("h24_volume_usd")?.num(mint)))

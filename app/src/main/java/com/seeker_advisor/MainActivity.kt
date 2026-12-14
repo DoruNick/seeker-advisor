@@ -151,7 +151,7 @@ private fun Dashboard(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
                 }
                 HorizontalDivider()
                 TextButton(onClick = { links.openUri("https://www.coingecko.com/en/api") }) {
-                    Text(tr("Data by CoinGecko API","Date furnizate de CoinGecko API"))
+                    Text(tr("Powered by CoinGecko API","Cu sprijinul CoinGecko API"))
                 }
             }
         }

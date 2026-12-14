@@ -67,7 +67,7 @@ object SecureGateway : MarketGateway {
         val ttl = when {
             path == "fx" || path.startsWith("contract/") -> 300_000L
             path.startsWith("search/") || path.endsWith("/info") -> 300_000L
-            path.startsWith("cap/") || path.startsWith("history/") -> 300_000L
+            path.startsWith("chart/") || path.startsWith("cap/") || path.startsWith("history/") -> 300_000L
             else -> 60_000L
         }
         return cache.get(path, ttl) {
@@ -109,6 +109,14 @@ object SecureGateway : MarketGateway {
     }
 
     override suspend fun quoteBySolanaMint(mint: String): Quote {
+        if(mint==com.seeker_advisor.NATIVE_SOL) {
+            val previous=cache.peek("markets")
+            val response=read("markets")
+            val rows=response.getJSONArray("data")
+            val coin=(0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.first { it.optString("id")=="solana" }
+            val price=requireNotNull(coin.number("current_price")).also { require(it.signum()>0) }
+            return Quote(price,response.time(),coin.number("total_volume"),null,coin.number("price_change_percentage_24h"),response===previous || response.optBoolean("cached"))
+        }
         require(validMint(mint))
         val previous = cache.peek("solana/$mint/quote")
         val response = read("solana/$mint/quote")

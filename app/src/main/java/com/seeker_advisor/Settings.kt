@@ -43,13 +43,10 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
     val context = LocalContext.current
     val notifications = context.getSystemService(NotificationManager::class.java)
     var confirm by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        s.put("notify", if (it) "1" else "0")
-        if (!it) { s.put("background","0"); RadarMonitor.schedule(context,false) }
-    }
     LaunchedEffect(Unit) { SecureGateway.health() }
     Text(tr("Wallet & Settings","Portofel și setări"), style = MaterialTheme.typography.headlineSmall)
     Block(tr("Wallet","Portofel")) {
+        Help(Topic.WALLET)
         Line(tr("Signing","Semnare"),"Devnet")
         Line(tr("Portfolio","Portofoliu"),tr("Mainnet · Read-only","Mainnet · Doar citire"))
         if (state.address == null) {
@@ -92,6 +89,49 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
         Text(tr("Radar refresh","Actualizare Radar"))
         val options = listOf(60L,120L,300L)
         Chips(options.map { "$it s" },options.indexOf(s.seconds)) { s.put("seconds",options[it].toString()) }
+        MonitoringControls()
+    }
+    Guide()
+    Block(tr("Privacy & security","Confidențialitate și securitate")) {
+        Text(tr("Background checks send public token mints to the market gateway. Thresholds stay on this device.",
+            "În fundal se trimit adresele mint publice către serverul pieței. Pragurile rămân pe dispozitiv."))
+        Text(tr("Read-only portfolio. Private keys never accessed. Personal data stored locally. Sync sends public addresses and transaction IDs to Solana RPC. Market requests include token identifiers only, never your costs.",
+            "Portofoliu doar pentru citire. Cheile private nu sunt accesate. Datele personale rămân local. Sincronizarea transmite adrese publice și identificatori de tranzacții către Solana RPC. Costurile nu ajung la server."))
+        TextButton(onClick={confirm=true},enabled=!state.isLoading) { Text(tr("Clear local data","Șterge datele locale")) }
+    }
+    if(confirm) AlertDialog(onDismissRequest={confirm=false},
+        title={Text(tr("Clear local data?","Ștergi datele locale?"))},
+        text={Text(tr("Delete saved portfolios, alerts, history, favorites and preferences. Disconnect wallet. Device authorization and external funds are unaffected.",
+            "Șterge portofoliile salvate, alertele, istoricul, favoritele și preferințele. Deconectează portofelul. Autorizarea dispozitivului și fondurile externe rămân intacte."))},
+        confirmButton={TextButton(onClick={
+            confirm=false
+            RadarMonitor.schedule(context,false)
+            notifications.cancelAll()
+            disconnect()
+            s.clear()
+        }) { Text(tr("Delete","Șterge")) }},
+        dismissButton={TextButton(onClick={confirm=false}) { Text(tr("Cancel","Anulează")) }})
+    Block(tr("About","Despre")) {
+        Image(painterResource(R.drawable.seeker_advisor_official_logo), null,
+            Modifier.align(Alignment.CenterHorizontally).size(208.dp).testTag("about-logo"),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        Text("SEEKER ADVISOR · "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")")
+        Text("Monitor. Analyze. Protect.")
+        Text(tr("Developed by Deceneus","Dezvoltat de Deceneus"))
+        Text("Powered by Solana Mobile & CoinGecko · GeckoTerminal")
+        TextButton(onClick={links.openUri("https://github.com/DoruNick/seeker-advisor")}) { Text("GitHub · DoruNick") }
+    }
+}
+
+@Composable internal fun MonitoringControls() {
+    val context=LocalContext.current
+    val notifications=context.getSystemService(NotificationManager::class.java)
+    val s=LocalSession.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        s.put("notify", if (it) "1" else "0")
+        if (!it) { s.put("background","0"); RadarMonitor.schedule(context,false) }
+    }
+    Help(Topic.BACKGROUND)
         Text(tr("Radar notifications","Notificări Radar"))
         val allowed = s.get("notify")=="1" && notifications.areNotificationsEnabled()
         Switch(allowed, {
@@ -129,34 +169,9 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.packageName))}) {
             Text(tr("Android notification settings","Setări notificări Android"))
         }
-    }
-    Block(tr("Privacy & security","Confidențialitate și securitate")) {
-        Text(tr("Background checks send public token mints to the market gateway. Thresholds stay on this device.",
-            "În fundal se trimit adresele mint publice către serverul pieței. Pragurile rămân pe dispozitiv."))
-        Text(tr("Read-only portfolio. Private keys never accessed. Personal data stored locally. Sync sends public addresses and transaction IDs to Solana RPC. Market requests include token identifiers only, never your costs.",
-            "Portofoliu doar pentru citire. Cheile private nu sunt accesate. Datele personale rămân local. Sincronizarea transmite adrese publice și identificatori de tranzacții către Solana RPC. Costurile nu ajung la server."))
-        TextButton(onClick={confirm=true},enabled=!state.isLoading) { Text(tr("Clear local data","Șterge datele locale")) }
-    }
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},
-        title={Text(tr("Clear local data?","Ștergi datele locale?"))},
-        text={Text(tr("Delete saved portfolios, alerts, history, favorites and preferences. Disconnect wallet. Device authorization and external funds are unaffected.",
-            "Șterge portofoliile salvate, alertele, istoricul, favoritele și preferințele. Deconectează portofelul. Autorizarea dispozitivului și fondurile externe rămân intacte."))},
-        confirmButton={TextButton(onClick={
-            confirm=false
-            RadarMonitor.schedule(context,false)
-            notifications.cancelAll()
-            disconnect()
-            s.clear()
-        }) { Text(tr("Delete","Șterge")) }},
-        dismissButton={TextButton(onClick={confirm=false}) { Text(tr("Cancel","Anulează")) }})
-    Block(tr("About","Despre")) {
-        Image(painterResource(R.drawable.seeker_advisor_official_logo), null,
-            Modifier.align(Alignment.CenterHorizontally).size(208.dp).testTag("about-logo"),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-        Text("SEEKER ADVISOR · "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+")")
-        Text("Monitor. Analyze. Protect.")
-        Text(tr("Developed by Deceneus","Dezvoltat de Deceneus"))
-        Text("Powered by Solana Mobile & CoinGecko · GeckoTerminal")
-        TextButton(onClick={links.openUri("https://github.com/DoruNick/seeker-advisor")}) { Text("GitHub · DoruNick") }
-    }
+    Text(when {
+        RadarMonitor.fast.value -> tr("Fast monitoring active","Monitorizare rapidă activă")
+        background && allowed && RadarMonitor.scheduled(context) -> tr("Background monitoring active","Monitorizare în fundal activă")
+        else -> tr("Monitoring stopped · open Radar still checks","Monitorizare oprită · Radar deschis continuă verificările")
+    })
 }
