@@ -1,0 +1,18 @@
+name: Preview HTTPS and signed access
+on:
+  push:
+    branches: [commercial-v1.8]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Confirm isolated branch URL and wallet challenge without transfers
+        run: node scripts/validate-preview.mjs commercial-v1-8-seeker-advisor.potoroacadorunicolae.workers.dev
