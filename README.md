@@ -18,7 +18,7 @@ Native Android project for the [Long Tail Seeker Mobile Apps track](https://supe
 
 No subscription. No automatic renewal.
 
-Version 1.8 (9) is a test build with commercial Mainnet payments disabled. Read [Payment Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
+Version 1.8 (10) is a test build with commercial Mainnet payments disabled. Read [Payment Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
 
 ## Install and test
 

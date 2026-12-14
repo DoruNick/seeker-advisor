@@ -1,5 +1,10 @@
 # Seeker Advisor
 
+## 1.8 (10) · Isolated Preview validation
+
+- Route this APK exclusively to commercial-v1-8 Preview with separate Durable Object storage and limited market traffic.
+- Public routing, secrets and physical wallet validation pending. Mainnet payments remain disabled.
+
 ## 1.8 (9) · Daily Check-in test build
 
 - Added a single bilingual access screen for the four existing modules, free tester enrollment, an explicitly simulated payment demo and wallet ownership verification for the developer.

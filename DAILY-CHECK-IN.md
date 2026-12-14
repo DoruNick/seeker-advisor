@@ -1,4 +1,4 @@
-# SKR Daily Check-in · 1.8 (9)
+# SKR Daily Check-in · 1.8 (10)
 
 Seeker Advisor — Pay only when you need it.
 
@@ -33,3 +33,7 @@ A voluntary order checks Solana Mainnet genesis, SPL account ownership, balance 
 3. Exercise tester activation and Payment Demo. Check favorites, positions, all four modules and existing alert rules. Do not share the invitation in screenshots.
 4. On a device without tester access, connect the developer wallet and verify the check-in message. Test cancellation, reconnection, another account and a restart. No real transfer prompt should appear.
 5. The successful payment, duplicate, expiry and recovery tests use synthetic signed messages and local SQLite. The Devnet test uses an unfunded ephemeral payer and test USDC. It cannot demonstrate a successful SKR transfer. Never use live funds for this acceptance run.
+
+## Build 10 · isolated Preview
+
+The Android gateway uses https://commercial-v1-8-seeker-advisor.potoroacadorunicolae.workers.dev exclusively. Preview requires public routing and separate tester and market secrets. Verify /health reports preview before testing. No production fallback. The Preview Durable Object has independent limits of 10/minute, 250/day and 4,000 per rolling 32 days. Production and Preview counters are separate. Mainnet payments stay off.

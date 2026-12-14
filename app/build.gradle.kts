@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
-val marketHost = "seeker-advisor.potoroacadorunicolae.workers.dev"
+val marketHost = "commercial-v1-8-seeker-advisor.potoroacadorunicolae.workers.dev"
 
 android {
     namespace = "com.seeker_advisor"
@@ -14,7 +14,7 @@ android {
         applicationId = "com.seeker_advisor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
+        versionCode = 10
         versionName = "1.8"
         buildConfigField("boolean","MAINNET_PAYMENTS","false")
 
