@@ -41,12 +41,18 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url)
     if (url.protocol !== 'https:' || url.search || (req.body && req.headers.get('content-length') !== '0')) return response(400)
-    if (url.pathname === '/health') return response(200, {status:'up'})
+    const preview = env.ISOLATED_PREVIEW === '1'
+    if (url.pathname === '/health') return response(200, preview ? {status:'up',environment:'preview'} : {status:'up'})
+    if (preview && !url.pathname.startsWith('/v2/')) return response(404)
     const v2 = url.pathname.startsWith('/v2/')
     const enroll = url.pathname === '/v1/enroll' || url.pathname === '/v2/enroll'
     const allowed = v2 ? operations.includes(url.pathname.slice(4)) || route('/v1/'+url.pathname.slice(4)) : route(url.pathname)
     if (req.method !== (enroll ? 'POST' : 'GET') || (!enroll && !allowed)) return response(404)
-    if (!env.COINGECKO_API_KEY?.trim() || (!validCode(env.JURY_CODE) && !validCode(env.OWNER_CODE)) ||
+    if (preview) {
+      // Proving ownership does not use a provider key. Never accept a legacy owner code.
+      if (enroll && !validCode(env.JURY_CODE)) return response(503)
+      if (!operations.includes(url.pathname.slice(4)) && !env.COINGECKO_API_KEY?.trim()) return response(503)
+    } else if (!env.COINGECKO_API_KEY?.trim() || (!validCode(env.JURY_CODE) && !validCode(env.OWNER_CODE)) ||
         env.JURY_CODE === env.OWNER_CODE) return response(503)
     const auth = await authenticate(req, env, url, enroll).catch(() => null)
     if (!auth) return response(401)
@@ -138,6 +144,8 @@ export class Budget extends DurableObject {
       const month = first('SELECT sum(total) total, sum(jury) jury FROM daily')
       const calls = (since, onlyJury = false) => first(
         'SELECT count(*) n FROM calls WHERE t>?' + (onlyJury ? ' AND jury=1' : ''), since).n
+      if (this.env.ISOLATED_PREVIEW === '1' && (this.pending.size >= 3 ||
+          calls(now-60000) >= 10 || calls(now-day) >= 250 || month.total >= 4000)) return response(429)
       if (this.pending.size >= 4 || calls(now-60000) >= 20 || calls(now-day) >= 500 ||
           month.total >= 9000 || (jury && (calls(now-day,true) >= 400 ||
           month.jury >= 7500))) return response(429)

@@ -131,3 +131,30 @@ test('v2 tester access is isolated from legacy grants, owner codes and cached da
   await restart({...bindings,JURY_CODE:random()})
   assert.equal(await check(fresh,'/v2/global'),403)
 })
+
+test('isolated Preview separates wallet proof, tester enrollment and provider readiness',async t=>{
+  const preview={ISOLATED_PREVIEW:'1'}
+  const {send,calls,restart}=await setup(t,preview)
+  const k=device()
+  const check=(path,code)=>send(path,signed(k,path,code))
+  assert.equal(await send('/health'),200)
+  assert.equal(await send('/v2/status'),401)
+  assert.equal(await check('/v2/status'),200)
+  assert.equal(await check('/v1/global'),404)
+  assert.equal(await check('/v2/enroll',bindings.JURY_CODE),503)
+  await restart({...preview,JURY_CODE:bindings.JURY_CODE})
+  assert.equal(await check('/v2/enroll',bindings.JURY_CODE),200)
+  assert.equal(await check('/v2/global'),503)
+  assert.equal(calls(),0)
+})
+
+test('Preview applies the additional upstream minute cap and still serves cached data',async t=>{
+  const {send,calls}=await setup(t,{...bindings,ISOLATED_PREVIEW:'1'})
+  const k=device()
+  const check=(path,code)=>send(path,signed(k,path,code))
+  assert.equal(await check('/v2/enroll',bindings.JURY_CODE),200)
+  for(let i=0;i<10;i++) assert.equal(await check('/v2/contract/coin'+i),200)
+  assert.equal(await check('/v2/global'),429)
+  assert.equal(await check('/v2/contract/coin0'),200)
+  assert.equal(calls(),10)
+})
