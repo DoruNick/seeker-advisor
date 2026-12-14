@@ -111,3 +111,15 @@ test('insufficient token or fee balance and exact recipient',async()=>{
   assert.equal((await prepare(wallet,call('6000000',4999))).error,'SOL')
   assert.equal((await prepare(wallet,call('6000000',5000))).fee,5000)
 })
+test('a finalized failed payment permits a fresh order only after blockhash expiry', async()=>{
+  const {store,run}=database()
+  let height=123
+  const rpc=async method=>({getGenesisHash:genesis,getBlockHeight:height,
+    getSignaturesForAddress:[{signature,err:{InstructionError:[0,'InvalidArgument']}}]})[method]
+  await reconcile(store,run,order,rpc)
+  assert.equal(run('SELECT * FROM orders').toArray().length,1)
+  height=200
+  await reconcile(store,run,order,rpc)
+  assert.equal(run('SELECT * FROM orders').toArray().length,0)
+  assert.equal(run('SELECT * FROM receipts').toArray().length,0)
+})

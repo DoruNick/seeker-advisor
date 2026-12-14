@@ -128,7 +128,9 @@ class RadarService : Service() {
         if(monitoring==null) monitoring=scope.launch {
             while(RadarMonitor.enabled(this@RadarService)) {
                 RadarMonitor.check(this@RadarService)
-                delay(s.seconds*1000)
+                val remaining=monitoringRemaining()
+                if(remaining==0L) break
+                delay(minOf(s.seconds*1000,remaining ?: Long.MAX_VALUE))
             }
             stopSelf()
         }

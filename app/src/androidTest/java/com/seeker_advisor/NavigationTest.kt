@@ -29,6 +29,35 @@ class NavigationTest {
         ).use { it.readBytes() }
     }
 
+    @Test fun expireAndKeepDataInRomanianLightTheme() {
+        tester()
+        val vm=androidx.lifecycle.ViewModelProvider(ui.activity)[MainViewModel::class.java]
+        val s=vm.session
+        val old=listOf("theme","language","favorites").associateWith { s.get(it) }
+        try {
+            ui.runOnIdle {
+                s.put("theme","light")
+                s.put("language","ro")
+                s.put("favorites",WSOL)
+                RadarMonitor.schedule(ui.activity,true)
+                s.go(1)
+                vm.daily.pass=Pass(org.json.JSONObject().put("now",900L).put("until",900L)
+                    .put("expires",900L).put("authorized",false),android.os.SystemClock.elapsedRealtime())
+            }
+            ui.onNodeWithText("Acces expirat").assertExists()
+            ui.onNodeWithText("Efectuează check-in cu 6 SKR").assertIsNotEnabled()
+            ui.onNodeWithTag("tab-1").assertDoesNotExist()
+            ui.runOnIdle {
+                org.junit.Assert.assertFalse(RadarMonitor.scheduled(ui.activity))
+                org.junit.Assert.assertEquals(listOf(WSOL),s.list("favorites"))
+            }
+            ui.onNodeWithContentDescription("Setări").performClick()
+            ui.onNodeWithText("ⓘ  Ghid de utilizare +").performScrollTo().assertIsDisplayed()
+        } finally {
+            ui.runOnIdle { old.forEach { (k,v)->s.put(k,v) } }
+        }
+    }
+
     @Test fun testPaymentDemo() {
         ui.onNodeWithText("Check in with 6 SKR").assertIsNotEnabled()
         ui.onNodeWithTag("tab-1").assertDoesNotExist()

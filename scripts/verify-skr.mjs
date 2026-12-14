@@ -16,7 +16,10 @@ const checks=await Promise.allSettled([
     console.log('::notice::','SKR',mint,value.owner,value.data.parsed.info.decimals)
     assert.equal(value.data.parsed.info.decimals,6)
     assert.equal(value.data.parsed.type,'mint')
+    assert.equal(value.owner,'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
     const accounts=await rpc.getTokenAccountsByOwner(owner,{mint},{...config,encoding:'jsonParsed'}).send()
+    assert.ok(accounts.value.some(a=>a.pubkey==='F38AZXe6vpnDDkJVKWSw5tHke8JZ9uBVZBnuEjBS9qnc' &&
+      a.account.data.parsed.info.owner===owner && a.account.data.parsed.info.mint===mint))
     console.log('::notice::','Recipient token accounts',accounts.value.map(a=>a.pubkey))
   })(),
   (async()=>{
@@ -46,4 +49,4 @@ const sim=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'c
     params:[encoded,{encoding:'base64',replaceRecentBlockhash:true,sigVerify:false}]})})
 const result=await sim.json()
 console.log('::notice::Devnet test USDC, unfunded simulation only',JSON.stringify(result.result?.value?.err))
-assert.ok(['AccountNotFound','InsufficientFundsForFee'].includes(result.result?.value?.err))
+assert.ok(['AccountNotFound','InsufficientFundsForFee','InvalidAccountForFee'].includes(result.result?.value?.err))

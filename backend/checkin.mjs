@@ -123,9 +123,9 @@ export async function reconcile(store,run,order,call=rpc) {
     }
   }
   // Never replace a live payment or one with an unresolved chain result.
-  if(!rows.length && await call('getBlockHeight',[finalized])>order.lastValidBlockHeight+64) {
-    const again=await call('getSignaturesForAddress',[order.ref,{...finalized,limit:1}])
-    if(!again.length) run('DELETE FROM orders WHERE ref=?',order.ref)
+  if(rows.length<8 && rows.every(r=>r.err!=null) && await call('getBlockHeight',[finalized])>order.lastValidBlockHeight+64) {
+    const again=await call('getSignaturesForAddress',[order.ref,{...finalized,limit:8}])
+    if(again.length<8 && again.every(r=>r.err!=null)) run('DELETE FROM orders WHERE ref=?',order.ref)
   }
   return false
 }

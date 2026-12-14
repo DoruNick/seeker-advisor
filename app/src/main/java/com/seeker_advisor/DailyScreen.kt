@@ -61,7 +61,7 @@ import java.time.Instant
         Text(tr("No subscription. No automatic renewal.","Fără abonament. Fără reînnoire automată."),style=MaterialTheme.typography.bodySmall)
         if(!daily.active) {
             Button(onClick={request("order")},modifier=Modifier.fillMaxWidth(),
-                enabled=verified && pass?.enabled==true && !daily.busy && !pass.pending && daily.order==null) {
+                enabled=verified && pass.enabled && !daily.busy && !pass.pending && daily.order==null) {
                 Text(tr("Check in with 6 SKR","Efectuează check-in cu 6 SKR"))
             }
             if(pass?.enabled!=true) Text(tr("Mainnet payments disabled. No SKR will be spent.",
@@ -96,7 +96,7 @@ import java.time.Instant
             Text(tr("Payment History","Istoricul plăților"),style=MaterialTheme.typography.titleMedium)
             if(verified) {
                 Text(address)
-                val history=pass?.data?.optJSONArray("history")?.objects().orEmpty()
+                val history=pass.data.optJSONArray("history")?.objects().orEmpty()
                 if(history.isEmpty()) Text(tr("No confirmed payments","Nicio plată confirmată"))
                 history.forEachIndexed { i,row ->
                     if(i==0) Text(tr("Last payment","Ultima plată"))

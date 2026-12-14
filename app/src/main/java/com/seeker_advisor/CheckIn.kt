@@ -54,6 +54,7 @@ internal class DailyAccess(private val context:Context) {
     fun reset() {
         revision++
         pass=null
+        monitoringPass=null
         order=null
         notice=""
         context.getSharedPreferences("advisor",0).edit().remove("checkWallet").apply()
@@ -78,6 +79,7 @@ internal class DailyAccess(private val context:Context) {
             require(value.wallet.isEmpty() || value.wallet==address)
             tick=SystemClock.elapsedRealtime()
             pass=value
+            monitoringPass=value
             SecureGateway.wallet=value.wallet
             SecureGateway.access.value=value.remaining(tick)>0
             context.getSharedPreferences("advisor",0).edit().putString("checkWallet",value.wallet).apply()
@@ -88,12 +90,28 @@ internal class DailyAccess(private val context:Context) {
     }
 }
 
+// Shared only in memory. elapsedRealtime includes sleep and is independent of wall time.
+private var monitoringPass:Pass?=null
+internal fun monitoringRemaining()=monitoringPass?.remaining(SystemClock.elapsedRealtime())
+
 // A restarted job has no in-memory authorization. Revalidate before reading even cached data.
 internal suspend fun monitoringAllowed(c:Context):Boolean {
+    val start=SystemClock.elapsedRealtime()
+    monitoringPass?.let {
+        if(it.remaining(start)==0L || SecureGateway.access.value==false) {
+            RadarMonitor.schedule(c,false)
+            return false
+        }
+        if(start-it.received<300000) return true
+    }
+    val previous=monitoringPass
     val address=c.getSharedPreferences("advisor",0).getString("checkWallet","").orEmpty()
     return try {
         val status=SecureGateway.daily("status",address)
-        if(!status.getBoolean("authorized")) {
+        if(previous!==monitoringPass) return false
+        val checked=Pass(status,start)
+        monitoringPass=checked
+        if(checked.remaining(SystemClock.elapsedRealtime())==0L) {
             RadarMonitor.schedule(c,false)
             false
         } else {
@@ -102,6 +120,6 @@ internal suspend fun monitoringAllowed(c:Context):Boolean {
             true
         }
     } catch(_:java.io.IOException) { false }
-    catch(_:kotlinx.coroutines.CancellationException) { throw kotlinx.coroutines.CancellationException() }
+    catch(e:kotlinx.coroutines.CancellationException) { throw e }
     catch(_:Exception) { false }
 }
