@@ -29,7 +29,7 @@ class NavigationTest {
     @Test fun userGuideOpensInSettings() {
         ui.onNodeWithContentDescription("Settings").performClick()
         ui.onNodeWithText("ⓘ  User Guide +").performScrollTo().performClick()
-        ui.onNodeWithText("ⓘ  Wallet and networks").performScrollTo().performClick()
+        ui.onAllNodesWithText("ⓘ  Wallet and networks").onLast().performScrollTo().performClick()
         ui.onNodeWithText("SOL has no SPL mint",substring=true).performScrollTo().assertIsDisplayed()
     }
 
