@@ -26,6 +26,13 @@ class NavigationTest {
         ui.onNode(hasSetTextAction()).assertTextContains("S")
     }
 
+    @Test fun userGuideOpensInSettings() {
+        ui.onNodeWithContentDescription("Settings").performClick()
+        ui.onNodeWithText("ⓘ  User Guide +").performScrollTo().performClick()
+        ui.onNodeWithText("ⓘ  Wallet and networks").performScrollTo().performClick()
+        ui.onNodeWithText("SOL has no SPL mint",substring=true).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun settingsAndBack() {
         ui.onNodeWithTag("home-logo").assertIsDisplayed()
         ui.onNodeWithContentDescription("Settings").performClick()

@@ -10,6 +10,8 @@ Developed by Deceneus
 
 Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). Android uses a signed HTTPS gateway for live market tools. See the [Worker setup](backend/README.md).
 
+See the [1.7 changes and device checklist](CHANGELOG.md). Use the [signed test release](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) for in-place upgrades from 1.6. Compare the downloaded APK with its SHA-256 file.
+
 ## Install and test
 
 Use JDK 21, Android command-line tools, Android SDK 37.0 and an Android 8+ device. Set ANDROID_HOME and add platform-tools and cmdline-tools/latest/bin to PATH.
@@ -21,7 +23,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew connectedDebugAndroidTest
 ```
 
-The [Android workflow](https://github.com/DoruNick/seeker-advisor/actions/workflows/android.yml) is configured to upload a debug APK as Seeker-Advisor-Devnet. After a successful build, download and unzip the artifact. A public release link is still required for submission. Builds signed with different debug keys require uninstalling the previous build first, which clears local data.
+The [Android workflow](https://github.com/DoruNick/seeker-advisor/actions/workflows/android.yml) is configured to upload a debug APK as Seeker-Advisor-Devnet. After a successful build, download and unzip the artifact. CI debug keys can differ from the published certificate. Keep your existing installation and use the signed pre-release for upgrades.
 
 Open each module and use Back to return home. The UI test covers these routes. For manual wallet testing, use a test account and [Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) on an isolated Android device or emulator. Never import a real seed. Connect, compare the account, select Sign message and check the exact text “Seeker Advisor Devnet wallet test” before approving. Check the signature response, repeat with rejection, disconnect and relaunch to verify the account is cleared. No transfer or transaction signing is requested.
 
@@ -31,7 +33,7 @@ Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose
 
 ## How CoinGecko API is used
 
-[Data by CoinGecko API](https://www.coingecko.com/en/api) is delivered through the [Cloudflare Worker](backend/README.md). Only the backend process may receive COINGECKO_API_KEY. Keep it out of Android, Gradle, CI and logs. Keep overages disabled.
+[Powered by CoinGecko API](https://www.coingecko.com/en/api) is delivered through the [Cloudflare Worker](backend/README.md). Only the backend process may receive COINGECKO_API_KEY. Keep it out of Android, Gradle, CI and logs. Keep overages disabled.
 
 ### Test over HTTPS
 

@@ -13,6 +13,22 @@ class MonitorStorageTest {
             baseContext.getSharedPreferences("isolated_advisor_test", Context.MODE_PRIVATE)
     }
 
+    @Test fun nativeAndWrappedSurviveNavigationAndRestart() {
+        val prefs=context.getSharedPreferences("advisor",0)
+        try {
+            val s=Session(context)
+            s.put("favorites","$NATIVE_SOL,$WSOL,$NATIVE_SOL")
+            val restored=Session(context)
+            assertEquals(listOf(NATIVE_SOL,WSOL),restored.list("favorites"))
+            for(i in 1..3) {
+                restored.go(i,NATIVE_SOL)
+                assertEquals(NATIVE_SOL,restored.selections[i])
+                restored.go(i,WSOL)
+                assertEquals(WSOL,restored.selections[i])
+            }
+        } finally { prefs.edit().clear().commit() }
+    }
+
     @Test fun reloadV14PreferencesAndCosts() {
         val prefs=context.getSharedPreferences("advisor",0)
         prefs.edit().clear().commit()
