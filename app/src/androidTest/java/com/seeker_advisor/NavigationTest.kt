@@ -6,6 +6,19 @@ import org.junit.Rule
 import org.junit.Test
 
 class NavigationTest {
+    companion object {
+        init {
+            // Emulator Ethernet can remain online in airplane mode. Fail closed
+            // before launching any activity in this offline instrumentation process.
+            java.net.URL.setURLStreamHandlerFactory { protocol ->
+                if (protocol != "https") null else object : java.net.URLStreamHandler() {
+                    override fun openConnection(url: java.net.URL): java.net.URLConnection =
+                        throw java.net.UnknownHostException("Offline navigation test")
+                }
+            }
+        }
+    }
+
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     // Only the instrumentation APK injects an in-memory status for offline UI tests.
