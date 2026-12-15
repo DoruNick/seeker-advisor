@@ -14,8 +14,9 @@ class NavigationTest {
             val daily=androidx.lifecycle.ViewModelProvider(ui.activity)[MainViewModel::class.java].daily
             daily.reset()
             com.seeker_advisor.core.SecureGateway.access.value=true
+            daily.tick=android.os.SystemClock.elapsedRealtime()
             daily.pass=Pass(org.json.JSONObject().put("now",1L).put("until",86400001L)
-                .put("authorized",true).put("jury",true),android.os.SystemClock.elapsedRealtime())
+                .put("authorized",true).put("jury",true),daily.tick)
         }
         ui.waitForIdle()
     }

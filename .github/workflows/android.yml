@@ -49,6 +49,13 @@ jobs:
             sleep 3
           done
           adb shell input keyevent 82
+          # Instrumentation injects an offline grant. Never mix that fixture with
+          # a live device session. Signed HTTPS checks run in preview.yml.
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings get global airplane_mode_on | grep -q '^1'
+          sleep 3
           ./gradlew connectedDebugAndroidTest
           for i in 1 2 3 4; do adb pull /sdcard/Download/checkin$i.png .; done
       - name: Produce silent simulation walkthrough
