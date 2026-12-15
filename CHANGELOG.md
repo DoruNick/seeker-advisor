@@ -1,5 +1,11 @@
 # Seeker Advisor
 
+## 1.8 (12) · Seeker review candidate
+
+- Scroll to Investment from a saved holding card, its title or Analyze / Edit. Consolidate portfolio freshness and keep unavailable prices unknown.
+- Defer the first automatic Fast Mode check after starting or saving a rule. Preserve manual checks, six thresholds and rearming. Request rescheduling of interrupted standard jobs when still enabled.
+- Update English documentation, tester instructions, submission description and 29-second script. No backend or check-in protocol changes.
+
 ## 1.8 (11) · Seeker validation
 
 - Separate tester enrollment, gateway and upstream limits, bound signed traffic, and group SPL alert quotes.

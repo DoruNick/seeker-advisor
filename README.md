@@ -18,13 +18,15 @@ Native Android project for the [Long Tail Seeker Mobile Apps track](https://supe
 
 No subscription. No automatic renewal.
 
-Version 1.8 (11) is a test build with commercial Mainnet check-ins disabled. Read [Check-in Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
+Version 1.8 (12) is a test build with commercial Mainnet check-ins disabled. Read [Check-in Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
+
+[Submission description](SUBMISSION.md) · [29-second demo script](VIDEO.md) · [All release files](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.8-rc12)
 
 ## Install on Seeker · Submission Tester Access
 
-[Repository](https://github.com/DoruNick/seeker-advisor/tree/commercial-v1.8) · [Test APK](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc11/seeker-advisor-v1.8.apk) · [SHA-256](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc11/seeker-advisor-v1.8.apk.sha256) · [Review guide and demo](REVIEW.md)
+[Repository](https://github.com/DoruNick/seeker-advisor/tree/commercial-v1.8) · [Test APK](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk) · [SHA-256](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk.sha256) · [Review guide and demo](REVIEW.md)
 
-1. Download build 11 on Android. Choose Update over the signed build 10. Do not uninstall or clear storage. A downgrade may require removing local data.
+1. Download build 12 on Android. Choose Update over the signed build 11. Do not uninstall or clear storage. A downgrade may require removing local data.
 2. Select **Submission Tester Access**. Enter the private invitation supplied separately. No wallet or transfer is needed. A previously activated device may already have access.
 3. Open **Market Pulse**, then try a Solana mint in **Crypto Radar**. Use **Wallet & Settings → Daily Check-in → Check-in Demo** to simulate confirmation or decline. The demo creates no receipt, grants no time and sends no funds.
 4. A real check-in would voluntarily send 6 SKR to deceneus.skr plus any network fee. Transfers are irreversible. Mainnet check-in is disabled in this build.
@@ -74,3 +76,11 @@ Enable notifications and **Background monitoring** in Settings. Allow notificati
 Checks share cached quotes with Radar, rotate through up to four enabled mints per cycle and pause on quota errors. SPL alerts share one grouped quote per cycle. Native SOL uses a separate market request. Use longer intervals or periodic mode to conserve quota. Checks also verify the access session and can include the authenticated public wallet address. Thresholds and trigger history remain local. A triggered condition re-arms when a valid reading no longer meets the threshold.
 
 Install an update signed with the same certificate to keep local data and device authorization. The GitHub Actions runner signs its own debug builds separately.
+
+## Build 12 field checks
+
+Tap a saved Recovery position or **Analyze / Edit** to scroll to Investment. Portfolio overview groups update information and shows the oldest quote time. Unknown quotes stay out of totals. The local simulator and cost calculations are unchanged.
+
+Fast Mode waits the selected interval after starting and after saving an alert. A new threshold does not postpone other active rules. The manual check remains available. Standard mode uses Android JobScheduler independently. Check notification permission, sound settings for the Crypto Radar channel and battery restrictions on the device. Doze can defer network and CPU access. No server stores alert thresholds or sends push notifications.
+
+The owner validated build 11 on a physical Solana Seeker, including tester access, wallet identity and live data in all modules. Build 12 needs a physical retest of scrolling and timing. Automated UI checks use an offline emulator. The signed HTTPS check runs separately.

@@ -1,4 +1,4 @@
-> For build 11 see [isolated Preview limits and tester access](../DAILY-CHECK-IN.md). The v1 limits below apply to the legacy Worker.
+> For build 12 see [isolated Preview limits and tester access](../DAILY-CHECK-IN.md). The v1 limits below apply to the legacy Worker.
 
 # Seeker Advisor market gateway
 

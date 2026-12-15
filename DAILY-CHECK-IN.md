@@ -1,4 +1,4 @@
-# SKR Daily Check-in · 1.8 (11)
+# SKR Daily Check-in · 1.8 (12)
 
 Seeker Advisor — Check in whenever you need it.
 
@@ -29,15 +29,19 @@ A voluntary order checks Solana Mainnet genesis, SPL account ownership, balance 
 ## Seeker acceptance
 
 1. Confirm the compatible Worker is deployed before upgrading. Keep v1.7 available. A downgrade in place is normally blocked by Android. Do not uninstall if you rely on local data.
-2. Install the same-certificate APK over 1.7. Verify English, Romanian, light, dark and the locked screen. Settings, User Guide and check-in history must remain reachable.
+2. Install the same-certificate APK over build 11. Verify English, Romanian, light, dark and the locked screen. Settings, User Guide and check-in history must remain reachable.
 3. Exercise tester activation and Check-in Demo. Check favorites, positions, all four modules and existing alert rules. Do not share the invitation in screenshots.
 4. On a device without tester access, connect the developer wallet and verify the check-in message. Test cancellation, reconnection, another account and a restart. No real transfer prompt should appear.
 5. The successful check-in, duplicate, expiry and recovery tests use synthetic signed messages and local SQLite. The Devnet test uses an unfunded ephemeral payer and test USDC. It cannot demonstrate a successful SKR transfer. Never use live funds for this acceptance run.
 
-## Build 11 · isolated Preview
+## Build 12 · isolated Preview
 
 Only https://commercial-v1-8-seeker-advisor.potoroacadorunicolae.workers.dev serves this build. Separate Durable Object storage and invitations. No legacy fallback. A 30-day evaluator campaign starts at first enrollment and admits up to 40 device keys.
 
 Preview caps signed traffic at 60 requests per minute per device and 240 in aggregate. The current UTC hour and preceding 24 hours allow 2,400 per device and 8,000 total. Shared upstream caps are 60 per minute, 4,000 over the same hourly buckets and 90,000 over 32 UTC dates. Production retains separate 20/500/9,000 limits. These are ceilings, not reservations. In-flight requests for an identical path share one provider call. Short-lived quotes use 60 seconds, history and metadata up to five minutes. A provider throttle pauses upstream traffic for a minute. Cached hits still require valid access.
 
 One group of SPL alerts at 60 seconds could use 1,440 calls in 24 hours. Six hours could use 360 plus access checks. Separate native SOL prices may double market requests. Shared limits can still bind during intensive multi-device testing. Recheck API rights and limits before the reported Analyst expiry on 31 December 2026.
+
+## Build 12 review
+
+The check-in protocol, signing identity, access policy, recipient and Mainnet flags are unchanged from the physically tested build 11. Tester access and developer access remain separate. Use the private invitation off camera. The check-in demo is a local simulation without a wallet. There is no automatic transfer. The signed release is available in [one package](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.8-rc12).
