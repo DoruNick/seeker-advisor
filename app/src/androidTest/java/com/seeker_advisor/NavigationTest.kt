@@ -13,7 +13,12 @@ class NavigationTest {
             java.net.URL.setURLStreamHandlerFactory { protocol ->
                 if (protocol != "https") null else object : java.net.URLStreamHandler() {
                     override fun openConnection(url: java.net.URL): java.net.URLConnection =
-                        throw java.net.UnknownHostException("Offline navigation test")
+                        object : java.net.HttpURLConnection(url) {
+                            override fun connect(): Unit = throw java.net.UnknownHostException("Offline navigation test")
+                            override fun getResponseCode(): Int = throw java.net.UnknownHostException("Offline navigation test")
+                            override fun disconnect() {}
+                            override fun usingProxy() = false
+                        }
                 }
             }
         }
