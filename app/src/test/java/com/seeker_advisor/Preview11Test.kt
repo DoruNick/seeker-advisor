@@ -14,7 +14,7 @@ class Preview11Test {
         assertEquals(setOf(mint),prices.keys)
         val price=prices.getValue(mint).num("price_usd")!!
         val result=position(10000.toBigDecimal(),80.toBigDecimal(),price)
-        assertEquals("84.10 USD",result.value.show(locale=Locale.US))
+        assertEquals("84.10 USD",result.value.amountText("USD",Locale.US))
         assertEquals("4.10 USD",result.pnl.amountText("USD",Locale.US))
         assertEquals("5.13%",result.returnPercent.show("%",Locale.US))
         assertEquals("0.00841 USD",price.show(locale=Locale.US))
