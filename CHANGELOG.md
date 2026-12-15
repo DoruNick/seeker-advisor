@@ -1,5 +1,12 @@
 # Seeker Advisor
 
+## 1.8 (11) · Seeker validation
+
+- Separate tester enrollment, gateway and upstream limits, bound signed traffic, and group SPL alert quotes.
+- Decode nested Solana multi-token results, recover missing prices by mint, preserve unknown costs and identify imported holdings.
+- Add adaptive display precision, token labels and detection time in alerts, Watchlist navigation and bilingual Check-in Demo.
+- Mainnet check-in remains disabled. No storage reset. Seeker retest required.
+
 ## 1.8 (10) · Isolated Preview validation
 
 - Route this APK exclusively to commercial-v1-8 Preview with separate Durable Object storage and limited market traffic.

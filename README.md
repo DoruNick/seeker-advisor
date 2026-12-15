@@ -12,15 +12,24 @@ Native Android project for the [Long Tail Seeker Mobile Apps track](https://supe
 
 ## SKR Daily Check-in
 
-**Seeker Advisor — Pay only when you need it.**
+**Seeker Advisor — Check in whenever you need it.**
 
-6 SKR. 24 hours. Full access.
+6 SKR. Unlock 24 hours of full access.
 
 No subscription. No automatic renewal.
 
-Version 1.8 (10) is a test build with commercial Mainnet payments disabled. Read [Payment Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
+Version 1.8 (11) is a test build with commercial Mainnet check-ins disabled. Read [Check-in Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
 
-## Install and test
+## Install on Seeker · Submission Tester Access
+
+[Repository](https://github.com/DoruNick/seeker-advisor/tree/commercial-v1.8) · [Test APK](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc11/seeker-advisor-v1.8.apk) · [SHA-256](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc11/seeker-advisor-v1.8.apk.sha256) · [Review guide and demo](REVIEW.md)
+
+1. Download build 11 on Android. Choose Update over the signed build 10. Do not uninstall or clear storage. A downgrade may require removing local data.
+2. Select **Submission Tester Access**. Enter the private invitation supplied separately. No wallet or transfer is needed. A previously activated device may already have access.
+3. Open **Market Pulse**, then try a Solana mint in **Crypto Radar**. Use **Wallet & Settings → Daily Check-in → Check-in Demo** to simulate confirmation or decline. The demo creates no receipt, grants no time and sends no funds.
+4. A real check-in would voluntarily send 6 SKR to deceneus.skr plus any network fee. Transfers are irreversible. Mainnet check-in is disabled in this build.
+
+## Build and test
 
 Use JDK 21, Android command-line tools, Android SDK 37.0 and an Android 8+ device. Set ANDROID_HOME and add platform-tools and cmdline-tools/latest/bin to PATH.
 
@@ -45,7 +54,7 @@ Generated with `npx solana-mobile@latest create seeker-advisor -t kotlin-compose
 
 ### Test over HTTPS
 
-The app uses the fixed HTTPS host `seeker-advisor.potoroacadorunicolae.workers.dev`. Rotate exposed invitation codes in Workers Secrets before distribution. Never include invitations in builds.
+The app uses the fixed HTTPS host `commercial-v1-8-seeker-advisor.potoroacadorunicolae.workers.dev`. Rotate exposed invitation codes in Workers Secrets before distribution. Never include invitations in builds.
 
 Use **Submission Tester Access** from Daily Check-in for the private invitation. Keep automatic date and time enabled. Developer access requires verification of wallet ownership. The updated Worker must serve /v2 routes before testing.
 
@@ -62,6 +71,6 @@ Enable notifications and **Background monitoring** in Settings. Allow notificati
 
 **Start fast mode** while the app is visible to run a data-sync foreground service with an ongoing notification. It targets 60, 120 or 300 seconds between checks. Processing takes extra time. Android can suspend the CPU or network with the screen off. Android 15 and later generally limit background data-sync services to six hours per 24 hours for this target SDK. After timeout, process termination or reboot, the periodic job remains scheduled and fast mode needs manual restart. Stopping fast mode leaves periodic monitoring enabled. Disable background monitoring to stop both. After Force Stop, reopen the app to restore scheduling. Neither mode works with the device off.
 
-Checks share cached quotes with Radar, rotate through up to four enabled mints per cycle and pause on quota errors. Each uncached mint can use one request per cycle. A single mint at one-minute intervals can consume the 100-request Jury daily allowance in about 100 minutes, sooner with other activity. Use longer intervals or periodic mode to conserve quota. Checks also verify the access session and can include the authenticated public wallet address. Thresholds and trigger history remain local. A triggered condition re-arms when a valid reading no longer meets the threshold.
+Checks share cached quotes with Radar, rotate through up to four enabled mints per cycle and pause on quota errors. SPL alerts share one grouped quote per cycle. Native SOL uses a separate market request. Use longer intervals or periodic mode to conserve quota. Checks also verify the access session and can include the authenticated public wallet address. Thresholds and trigger history remain local. A triggered condition re-arms when a valid reading no longer meets the threshold.
 
 Install an update signed with the same certificate to keep local data and device authorization. The GitHub Actions runner signs its own debug builds separately.
