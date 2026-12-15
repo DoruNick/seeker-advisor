@@ -1,0 +1,82 @@
+name: Android
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          cmdline-tools-version: 13114758
+      - run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
+      - run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Seeker-Advisor-Devnet
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run navigation tests on Android
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force --name test --device pixel_6 \
+            --path "$ANDROID_AVD_HOME/test.avd" \
+            --package "system-images;android-35;google_apis;x86_64" <<< no
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'path=%s/test.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+          emulator -list-avds | grep -Fx test
+          emulator -avd test -no-window -no-audio -no-snapshot -gpu swiftshader &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+            kill -0 "$emulator_pid" || exit 1
+            if (( SECONDS > 480 )); then exit 124; fi
+            sleep 3
+          done
+          adb shell input keyevent 82
+          ./gradlew connectedDebugAndroidTest
+      - name: Summarize emulator assertions without device data
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, xml.etree.ElementTree as ET
+          root = pathlib.Path("app/build/outputs/androidTest-results/connected")
+          files = list(root.rglob("TEST-*.xml"))
+          if not files:
+              print("::warning::No connected Android test XML was generated")
+          for report in files:
+              for case in ET.parse(report).iter("testcase"):
+                  name = re.sub(r"[^A-Za-z0-9_.]", "", case.get("name", ""))[:80]
+                  problem = next((x for x in case if x.tag in ("failure","error")), None)
+                  if problem is None:
+                      print(f"::notice::{name} {('skipped' if case.find('skipped') is not None else 'passed')}")
+                      continue
+                  # Only identifiers and source positions, never device logs or assertion values.
+                  stack = problem.text or ""
+                  frames = re.findall(r"([a-zA-Z0-9_]+[.]kt:[0-9]+)", stack)
+                  errors = re.findall(r"[a-zA-Z0-9_]+(?:Error|Exception)", stack)
+                  labels = re.findall(r"(?:assert|perform)[A-Za-z]+", stack)
+                  kind = re.sub(r"[^A-Za-z0-9_.]", "", problem.get("type",""))[:90]
+                  print(f"::error::{name} {kind} {errors[:4]} {labels[:5]} {frames[:4]} {[f for f in frames if 'Test.kt' in f][:3]}")
+          PY
