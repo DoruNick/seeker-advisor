@@ -1,0 +1,20 @@
+name: Attach verified Seeker demo to rc12
+on:
+  push:
+    branches: [publish-rc12-video-8564635f]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and attach existing MP4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '8564635f928e4c84099a22861fd9290873494af01ece118d7ea3303be8bfbc9e  Seeker-Advisor-HD.mp4' | sha256sum -c -
+          gh release upload v1.8-rc12 Seeker-Advisor-HD.mp4 --repo DoruNick/seeker-advisor
