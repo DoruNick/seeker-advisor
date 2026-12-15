@@ -1,6 +1,12 @@
 package com.seeker_advisor
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,11 +74,13 @@ import org.json.JSONObject
     var solPrice by remember { mutableStateOf<BigDecimal?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var stamps by remember { mutableStateOf(listOf<String>()) }
+    var stamp by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(mints,hasSol,refresh) {
         loading=true
         failure=null
-        val times=linkedSetOf<String>()
+        var oldest:Instant?=null
+        var cached=false
+        var stale=false
         suspend fun load(path:String):JSONObject? {
             val old=SecureGateway.cache.peek(path)
             val data=try { SecureGateway.read(path) }
@@ -80,13 +88,12 @@ import org.json.JSONObject
             catch(e:Exception) {
                 failure=accessMessage(e,s.ro)
                 old ?: return null
+                stale=true
+                old
             }
-            val label=when {
-                failure!=null && old===data -> s.tr("Stale","Date vechi")
-                old===data || data.optBoolean("cached") -> s.tr("Cached","Din cache")
-                else -> s.tr("Updated","Actualizat")
-            }
-            times.add("$label · "+data.stamp())
+            val instant=Instant.parse(data.getString("fetchedAt"))
+            oldest=oldest?.let { minOf(it,instant) } ?: instant
+            cached=cached || old===data || data.optBoolean("cached")
             return data
         }
         try {
@@ -112,7 +119,14 @@ import org.json.JSONObject
                 }
             }
         } finally {
-            stamps=times.toList()
+            stamp=oldest?.let {
+                val label=when {
+                    stale -> s.tr("Stale","Date vechi")
+                    cached -> s.tr("Cached","Din cache")
+                    else -> s.tr("Updated","Actualizat")
+                }
+                label+s.tr(" · Oldest quote · "," · Cea mai veche cotație · ")+it.localTime()
+            }
             loading=false
         }
     }
@@ -120,7 +134,7 @@ import org.json.JSONObject
     fun value(h: Holding) = unitPrice(h)?.times(h.quantity)
     Block(tr("Portfolio overview","Sumar portofoliu")) {
         if(loading) LinearProgressIndicator()
-        else stamps.forEach { Text(it,style=MaterialTheme.typography.labelSmall) }
+        else stamp?.let { Text(it,style=MaterialTheme.typography.labelSmall) }
         failure?.let { Text(it,color=MaterialTheme.colorScheme.error) }
         val known = rows.filter { it.cost != null && value(it)!=null }
         val total = rows.mapNotNull { value(it) }
@@ -142,7 +156,12 @@ import org.json.JSONObject
         val token = prices[row.mint]
         val name = if (row.native) "Solana · SOL" else
             token?.takeIf { !it.str("name").isNullOrBlank() }?.let { it.optString("name")+" · "+it.optString("symbol") } ?: s.get("label:"+row.mint,row.mint.short())
-        Block(name) {
+        val analyze = {
+            s.go(3,if(row.native) NATIVE_SOL else row.mint)
+            s.editing=row.id
+            s.investmentRequest=row.id
+        }
+        Block(name,Modifier.testTag("holding-"+row.id).clickable(onClick=analyze)) {
             Text((if(row.owner.isBlank()) tr("Manual","Manual") else tr("Imported","Importată")+" · "+row.owner.short()) + " · " +
                 if(row.native) s.tr("Native SOL","SOL nativ") else row.mint.short())
             Line(tr("Quantity","Cantitate"),row.quantity.stripTrailingZeros().toPlainString())
@@ -160,7 +179,7 @@ import org.json.JSONObject
                 if (row.estimated) Text(s.tr("Jupiter · USDC outflow ≈ USD. Check transfers, fees and the USDC peg.","Jupiter · USDC cheltuit ≈ USD. Verifică transferurile, taxele și paritatea."))
             }
             Row {
-                TextButton(onClick={s.go(3,if(row.native) NATIVE_SOL else row.mint); s.editing=row.id}) { Text(tr("Analyze / Edit","Analiză / Editare")) }
+                TextButton(onClick=analyze) { Text(tr("Analyze / Edit","Analiză / Editare")) }
                 TextButton(onClick={remove=row}) { Text(tr("Delete","Șterge")) }
             }
         }
@@ -200,7 +219,16 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
         val entered = positive(cost)?.over(rate)
         val paid = if (!changed && record != null && !useAverage) record.cost else if (useAverage) quantity?.let { entered?.times(it) } else entered
         val goal = positive(target)?.over(rate)
-        Block(tr("Investment","Investiție")) {
+        val requester=remember { BringIntoViewRequester() }
+        val visibleHeight=with(LocalDensity.current) { 280.dp.toPx() }
+        LaunchedEffect(s.investmentRequest,record?.id) {
+            if(record!=null && s.investmentRequest==record.id) {
+                withFrameNanos { }
+                requester.bringIntoView(Rect(0f,0f,1f,visibleHeight))
+                s.investmentRequest=null
+            }
+        }
+        Block(tr("Investment","Investiție"),Modifier.bringIntoViewRequester(requester)) {
             OutlinedTextField(qty,{qty=it},readOnly=record?.owner?.isNotEmpty()==true,
                 label={ Text(tr("Quantity held","Cantitate deținută")) }, isError=qty.isNotBlank() && quantity==null)
             val labels = listOf(tr("Total cost","Cost total"),tr("Average price","Preț mediu"))

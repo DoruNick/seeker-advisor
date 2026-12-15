@@ -23,12 +23,13 @@ internal class Session(context: Context) {
     var wallet by mutableStateOf<String?>(null)
     var sync by mutableIntStateOf(0)
     var consumedSync = 0
+    var investmentRequest by mutableStateOf<String?>(null)
     var editing by mutableStateOf<String?>(null)
     val selections = mutableStateMapOf<Int, String>()
     val transfers = mutableStateMapOf<Int, Int>()
     fun go(index: Int, mint: String? = null) {
         if (mint != null && assetKey(mint) && index in 1..3) {
-            if (index == 3) editing = null
+            if (index == 3) { editing = null; investmentRequest = null }
             selections[index] = mint
             transfers[index] = (transfers[index] ?: 0) + 1
         }
@@ -51,6 +52,7 @@ internal class Session(context: Context) {
         transfers.clear()
         sync = 0
         editing = null
+        investmentRequest = null
         consumedSync = 0
         rate = null
         revision++
@@ -82,7 +84,7 @@ internal fun JSONObject.stamp() = Instant.parse(getString("fetchedAt")).localTim
 internal fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 
 @Composable
-internal fun Data(path: String, refresh: Int = 0, showStamp: Boolean = true, unavailable: String? = null, content: @Composable (JSONObject) -> Unit) {
+internal fun Data(path: String, refresh: Int = 0, showStamp: Boolean = true, unavailable: String? = null, compactStamp:Boolean=false, content: @Composable (JSONObject) -> Unit) {
     val api = SecureGateway
     var value by remember(path) { mutableStateOf(api.cache.peek(path)) }
     val romanian = LocalSession.current.ro
@@ -109,7 +111,7 @@ internal fun Data(path: String, refresh: Int = 0, showStamp: Boolean = true, una
             cached -> tr("Cached", "Din cache")
             else -> tr("Updated", "Actualizat")
         }
-        if(!showStamp && (failure!=null || cached)) Text(label,style=MaterialTheme.typography.labelSmall)
+        if(!showStamp && (failure!=null || (cached && !compactStamp))) Text(label,style=MaterialTheme.typography.labelSmall)
         if(showStamp) Text("$label · " + it.stamp(), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         content(it)

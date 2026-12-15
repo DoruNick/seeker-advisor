@@ -47,7 +47,7 @@ fun MarketPanel(module: Module, gateway: MarketGateway = SecureGateway) {
         if (module == guard) GuardReport(if(native) WSOL else mint, refresh)
         else if (module == recovery) {
             var price by remember(native) { mutableStateOf<BigDecimal?>(null) }
-            Data(if (native) "markets" else "solana/$mint/quote", refresh) { response ->
+            Data(if (native) "markets" else "solana/$mint/quote", refresh, showStamp=s.editing==null, compactStamp=s.editing!=null) { response ->
                 LaunchedEffect(response,native,refresh) {
                     price = if (native) nativePrice(response) else response.attrs().optJSONObject("token_prices")?.num(mint)?.takeIf { it.signum()>0 }
                 }

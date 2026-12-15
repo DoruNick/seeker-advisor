@@ -165,8 +165,8 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
                 Text(if(fast) tr("Stop fast mode","Oprește modul rapid") else tr("Start fast mode","Pornește modul rapid"))
             }
             if(failed) Text(tr("Android blocked fast mode.","Android a blocat modul rapid."))
-            Text(tr("Fast mode targets ${s.seconds}s with a persistent notification. Battery restrictions, sleep and quotas may delay checks. Restart fast mode manually after reboot or timeout.",
-                "Modul rapid vizează ${s.seconds}s cu notificare permanentă. Bateria, repausul și cotele pot întârzia verificările. Reactivează manual după repornire sau expirare."))
+            Text(tr("Fast mode checks after ${s.seconds}s from start or saving a rule. The ongoing notification shows service status. Battery restrictions, sleep and quotas may delay checks. Restart fast mode manually after reboot or timeout.",
+                "Prima verificare rapidă vizează ${s.seconds}s de la pornire sau salvarea regulii. Notificarea permanentă indică starea serviciului. Bateria, repausul și cotele pot întârzia verificările. Reactivează manual după repornire sau expirare."))
         }
         TextButton(onClick={context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.packageName))}) {

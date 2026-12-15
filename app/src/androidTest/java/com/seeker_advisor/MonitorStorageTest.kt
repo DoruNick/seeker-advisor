@@ -62,6 +62,29 @@ class MonitorStorageTest {
         }
     }
 
+    @Test fun fastSaveDoesNotLatchImmediatelyAndStandardNeedsNoFastService() {
+        val prefs=context.getSharedPreferences("advisor",0)
+        val key="alert:$WSOL:0"
+        val quote=com.seeker_advisor.core.Quote(55.toBigDecimal(),java.time.Instant.now(),null,null,null)
+        prefs.edit().clear().putString(key,"50").commit()
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                RadarMonitor.fast.value=true
+                RadarMonitor.changed(key,60,true)
+                assertFalse(RadarMonitor.evaluate(context,WSOL,quote))
+                assertFalse(prefs.contains("$key:hit"))
+                RadarMonitor.fast.value=false
+                RadarMonitor.timing.clear()
+                assertTrue(RadarMonitor.evaluate(context,WSOL,quote))
+                assertFalse(RadarMonitor.evaluate(context,WSOL,quote))
+            }
+        } finally {
+            RadarMonitor.fast.value=false
+            RadarMonitor.timing.clear()
+            prefs.edit().clear().commit()
+        }
+    }
+
     @Test fun notificationOnlyOnCrossing() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val manager = context.getSystemService(android.app.NotificationManager::class.java)

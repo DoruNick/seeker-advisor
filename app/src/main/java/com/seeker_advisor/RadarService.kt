@@ -3,6 +3,8 @@ package com.seeker_advisor
 import android.app.*
 import android.app.job.*
 import android.content.*
+import android.os.SystemClock
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import com.seeker_advisor.core.*
@@ -27,10 +29,31 @@ internal fun radarIntent(context: Context) = PendingIntent.getActivity(context, 
     Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+// Service lifetime only. elapsedRealtime includes sleep and ignores wall-clock edits.
+internal class FastTiming(private val clock:()->Long) {
+    private var startDue=0L
+    private val saved=mutableStateMapOf<String,Long>()
+    fun start(seconds:Long) { startDue=clock()+seconds*1000 }
+    fun defer(key:String,seconds:Long) { saved[key]=clock()+seconds*1000 }
+    fun forget(key:String) { saved.remove(key) }
+    fun clear() { startDue=0; saved.clear() }
+    fun waiting(key:String) = clock()<maxOf(startDue,saved[key] ?: 0L)
+    fun newlyDue(key:String) = saved.containsKey(key) && !waiting(key)
+    fun delayMillis(seconds:Long):Long {
+        val now=clock()
+        val regular=if(startDue>now) startDue-now else seconds*1000
+        return saved.values.filter { it>now }.minOfOrNull { it-now }?.coerceAtMost(regular) ?: regular
+    }
+}
+
 internal object RadarMonitor {
     private const val JOB = 1506
     private val lock = Mutex()
     val fast = mutableStateOf(false)
+    val timing=FastTiming(SystemClock::elapsedRealtime)
+    fun changed(key:String,seconds:Long,active:Boolean) {
+        if(fast.value && active) timing.defer(key,seconds) else timing.forget(key)
+    }
     private fun prefs(c: Context) = c.getSharedPreferences("advisor",Context.MODE_PRIVATE)
 
     fun scheduled(c: Context) = c.getSystemService(JobScheduler::class.java).getPendingJob(JOB)!=null
@@ -51,13 +74,15 @@ internal object RadarMonitor {
         prefs(c).getString("notify","")=="1" && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     // All callers run on Main. Persist the transition before issuing one notification per mint.
-    fun evaluate(c: Context, mint: String, quote: Quote): Boolean {
+    fun evaluate(c: Context, mint: String, quote: Quote, manual:Boolean=false): Boolean {
         val p = prefs(c)
         val s = Session(c)
         val keys = List(6) { "alert:$mint:$it" }
         val rules = smartRules(quote,keys.map { k ->
             s.get(k).toBigDecimalOrNull()?.takeIf { it.signum()>0 && s.get("$k:off")!="1" }
         })
+        fun pending(i:Int)=!manual && fast.value && timing.waiting(keys[i])
+        if(keys.indices.none { rules[it].limit!=null && !pending(it) }) return false
         val stamp = "observed:$mint"
         if (quote.observedAt.toEpochMilli() < p.getLong(stamp,0)) return false
         val edit = p.edit().putLong(stamp,quote.observedAt.toEpochMilli())
@@ -67,6 +92,8 @@ internal object RadarMonitor {
         val fx = if (s.eur) p.getString("fxRate",null)?.toBigDecimalOrNull() else null
         fun amount(v: BigDecimal?) = if(fx!=null) v?.times(fx).show(" EUR") else v.show()
         rules.forEachIndexed { i,r ->
+            if(pending(i)) return@forEachIndexed
+            timing.forget(keys[i])
             val key = keys[i]+":hit"
             val old = s.get(key)
             val next = nextHit(old,r)
@@ -91,7 +118,14 @@ internal object RadarMonitor {
             .map { it.split(':')[1] }.distinct().filter(::assetKey).sortedBy { p.getLong("checked:$it",0) }
         val interval = Session(c).seconds*1000
         // Reserve headroom for interactive requests and rotate across large sets.
-        val due=mints.take(4).filter { now-p.getLong("checked:$it",0)>=interval }
+        val due=mints.filter { mint ->
+            val keys=(0..5).map { "alert:$mint:$it" }.filter {
+                all["$it:off"]!="1" && (all[it] as? String)?.toBigDecimalOrNull()?.signum()==1
+            }
+            val elapsed=now-p.getLong("checked:$mint",0)
+            (!fast.value || keys.any { !timing.waiting(it) }) &&
+                (elapsed<0 || elapsed>=interval || (fast.value && keys.any(timing::newlyDue)))
+        }.take(4)
         val spl=due.filterNot { it==NATIVE_SOL }
         val grouped=if(spl.size>1) try { SecureGateway.quotes(spl) }
             catch(e:CancellationException) { throw e }
@@ -101,7 +135,6 @@ internal object RadarMonitor {
             } catch(_:Exception) { emptyMap() } else null
         for(mint in due) {
             if(!enabled(c)) break
-            if(now-p.getLong("checked:$mint",0)<interval) continue
             p.edit().putLong("checked:$mint",now).apply()
             try {
                 val quote = if(grouped!=null && mint!=NATIVE_SOL) grouped[mint] ?: continue else SecureGateway.quoteBySolanaMint(mint)
@@ -135,13 +168,15 @@ class RadarService : Service() {
             .addAction(0,s.tr("Stop fast mode","Oprește modul rapid"),stop).build()
         try { startForeground(1506,notification) }
         catch(_: RuntimeException) { stopSelf(); return START_NOT_STICKY }
+        if(monitoring==null) RadarMonitor.timing.start(s.seconds)
         RadarMonitor.fast.value = true
         if(monitoring==null) monitoring=scope.launch {
             while(RadarMonitor.enabled(this@RadarService)) {
-                RadarMonitor.check(this@RadarService)
                 val remaining=monitoringRemaining()
                 if(remaining==0L) break
-                delay(minOf(s.seconds*1000,remaining ?: Long.MAX_VALUE))
+                delay(minOf(RadarMonitor.timing.delayMillis(s.seconds),remaining ?: Long.MAX_VALUE))
+                if(monitoringRemaining()==0L) break
+                RadarMonitor.check(this@RadarService)
             }
             stopSelf()
         }
@@ -150,6 +185,7 @@ class RadarService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
     override fun onDestroy() {
         scope.cancel()
+        RadarMonitor.timing.clear()
         RadarMonitor.fast.value=false
         super.onDestroy()
     }
@@ -165,5 +201,9 @@ class RadarJob : JobService() {
         }
         return true
     }
-    override fun onStopJob(params: JobParameters): Boolean { task?.cancel(); return false }
+    override fun onStopJob(params: JobParameters): Boolean {
+        task?.cancel()
+        // Ask Android to reschedule an interrupted check only if the user still opts in.
+        return RadarMonitor.enabled(this) && !RadarMonitor.fast.value && RadarMonitor.scheduled(this)
+    }
 }

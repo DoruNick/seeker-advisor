@@ -120,6 +120,28 @@ class NavigationTest {
         ui.onNodeWithText("SOL has no SPL mint",substring=true).performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun recoveryCardAndEditScrollToSameInvestment() {
+        tester()
+        val s=androidx.lifecycle.ViewModelProvider(ui.activity)[MainViewModel::class.java].session
+        val old=s.holdings()
+        try {
+            ui.runOnIdle {
+                s.save(listOf(Holding("scroll",SKR,10000.toBigDecimal(),80.toBigDecimal())))
+                s.go(3)
+            }
+            ui.onNodeWithTag("holding-scroll").performScrollTo().performClick()
+            ui.onNodeWithText("Investment").assertIsDisplayed()
+            ui.onNodeWithText("Quantity held").assertIsDisplayed()
+            ui.runOnIdle { org.junit.Assert.assertEquals("scroll",s.editing) }
+            ui.onNodeWithText("Analyze / Edit").performScrollTo().performClick()
+            ui.onNodeWithText("Investment").assertIsDisplayed()
+            ui.onNodeWithText("Delete").performScrollTo().performClick()
+            ui.onNodeWithText("Delete local entry?").assertIsDisplayed()
+            ui.onNodeWithText("Cancel").performClick()
+            ui.runOnIdle { org.junit.Assert.assertEquals(1,s.visible().size) }
+        } finally { ui.runOnIdle { s.save(old) } }
+    }
+
     @Test fun settingsAndBack() {
         tester()
         ui.onNodeWithTag("home-logo").assertIsDisplayed()

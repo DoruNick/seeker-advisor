@@ -52,8 +52,9 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int, manua
     }
     LaunchedEffect(poll,fresh,limits,rules.map { it.limit }) {
         if (fresh) {
-            val crossed=RadarMonitor.evaluate(context,mint,quote)
-            checked=java.time.Instant.now().localTime()
+            val explicit=manual && lastManual!=poll
+            val crossed=RadarMonitor.evaluate(context,mint,quote,explicit)
+            checked=s.get("lastCheck:$mint")
             if(crossed || (manual && lastManual!=poll)) popup=true
             lastManual=poll
         }
@@ -72,6 +73,7 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int, manua
             val enabled = s.get("$key:off") != "1"
             val status = when {
                 !enabled -> tr("Inactive","Inactivă")
+                RadarMonitor.fast.value && RadarMonitor.timing.waiting(key) -> tr("Waiting for first check","Se așteaptă prima verificare")
                 !fresh || rule.actual == null -> tr("Waiting","În așteptare")
                 rule.state == AlertState.TRIGGERED -> tr("Active · Alert triggered","Activă · Alertă declanșată")
                 else -> tr("Active · Waiting for threshold","Activă · Se așteaptă pragul")
@@ -80,9 +82,9 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int, manua
             Text(ruleName(i,s.ro) + " " + s.money(limit))
             Line(status, s.money(rule.actual), if (fresh && rule.state == AlertState.TRIGGERED) accent(1) else LocalContentColor.current)
             androidx.compose.foundation.layout.Row {
-                Switch(enabled,{ s.put("$key:off", if (it) "" else "1") })
+                Switch(enabled,{ RadarMonitor.changed(key,s.seconds,it); s.put("$key:off", if (it) "" else "1") })
                 TextButton(onClick = { edit = i; draft = s.factor?.multiply(limit)?.stripTrailingZeros()?.toPlainString().orEmpty() }) { Text(tr("Edit","Editează")) }
-                TextButton(onClick = { s.put(key,""); edit = -1 }) { Text(tr("Delete","Șterge")) }
+                TextButton(onClick = { RadarMonitor.changed(key,s.seconds,false); s.put(key,""); s.put("$key:hit",""); edit = -1 }) { Text(tr("Delete","Șterge")) }
             }
         }
         if (edit < 0) OutlinedButton(enabled=limits.any { it==null },onClick = { edit = limits.indexOfFirst { it == null }.coerceAtLeast(0); draft = "" }) {
@@ -94,6 +96,7 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int, manua
             Hints(rules[edit].actual,s.factor?.let { amount?.over(it) }) { draft=it }
             Button(enabled=amount!=null && s.factor != null, onClick={
                 val key = keys[edit]
+                RadarMonitor.changed(key,s.seconds,true)
                 s.put(key, amount!!.divide(s.factor!!,MathContext.DECIMAL128).toPlainString())
                 s.put("$key:off","")
                 edit = -1
