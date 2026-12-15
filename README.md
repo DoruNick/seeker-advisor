@@ -8,28 +8,57 @@ Monitor. Analyze. Protect.
 
 Developed by Deceneus
 
-Native Android project for the [Long Tail Seeker Mobile Apps track](https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data). Android uses a signed HTTPS gateway for live market tools. See the [Worker setup](backend/README.md).
+**CoinGecko × Superteam · Long Tail Seeker Mobile Apps · Android 1.8 (12)**
 
-## SKR Daily Check-in
+Two tokens can share a ticker. Seeker Advisor follows the Solana mint from a price chart to a risk check and a break-even calculation. You can try the entire flow without connecting a wallet.
 
-**Seeker Advisor — Check in whenever you need it.**
+[Watch the 2:55 demo on YouTube](https://youtu.be/1OXRVDxJIbI) · [Download the HD video](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/Seeker-Advisor-HD.mp4) · [Install the APK](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk) · [Release files](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.8-rc12)
 
-6 SKR. Unlock 24 hours of full access.
+[Public repository](https://github.com/DoruNick/seeker-advisor) · [Build 12 source](https://github.com/DoruNick/seeker-advisor/tree/v1.8-rc12) · [Project description](SUBMISSION.md)
 
-No subscription. No automatic renewal.
+## On Solana Seeker
 
-Version 1.8 (12) is a test build with commercial Mainnet check-ins disabled. Read [Check-in Architecture, Security and Transaction Verification, and Free Access for Submission Testers](DAILY-CHECK-IN.md). [1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7) remains the hackathon backup.
+| Home | Crypto Radar | Token Guard |
+| :---: | :---: | :---: |
+| ![Home showing active tester access and a disconnected wallet](media/home.png) | ![SKR seven-day chart with a selected quote](media/radar.png) | ![Holder distribution and an unknown honeypot result](media/guard.png) |
 
-[Submission description](SUBMISSION.md) · [29-second demo script](VIDEO.md) · [All release files](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.8-rc12)
+| Recovery | Market Pulse | Check-in Demo |
+| :---: | :---: | :---: |
+| ![Target price slider and simulated return](media/recovery.png) | ![Global volume and market dominance](media/pulse.png) | ![Simulation confirmation without a transfer](media/demo.png) |
 
-## Install on Seeker · Submission Tester Access
+Frames from the owner's Seeker recordings. Recovery is cropped to the simulator. Quotes are snapshots from the recording date.
 
-[Repository](https://github.com/DoruNick/seeker-advisor/tree/commercial-v1.8) · [Test APK](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk) · [SHA-256](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk.sha256) · [Review guide and demo](REVIEW.md)
+## Submission Tester Access
 
-1. Download build 12 on Android. Choose Update over the signed build 11. Do not uninstall or clear storage. A downgrade may require removing local data.
-2. Select **Submission Tester Access**. Enter the private invitation supplied separately. No wallet or transfer is needed. A previously activated device may already have access.
-3. Open **Market Pulse**, then try a Solana mint in **Crypto Radar**. Use **Wallet & Settings → Daily Check-in → Check-in Demo** to simulate confirmation or decline. The demo creates no receipt, grants no time and sends no funds.
-4. A real check-in would voluntarily send 6 SKR to deceneus.skr plus any network fee. Transfers are irreversible. Mainnet check-in is disabled in this build.
+1. On Seeker, enable automatic date and time and connect to the internet. Download the [signed test APK](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk) and compare its [SHA-256](https://github.com/DoruNick/seeker-advisor/releases/download/v1.8-rc12/seeker-advisor-v1.8.apk.sha256). The package is `com.seeker_advisor`, version 1.8, build 12.
+2. Open the APK from Downloads. If Android asks, allow installation from that source only for this install, then turn the permission off. Choose **Update** over signed build 11 to keep local data. Do not uninstall or clear storage.
+3. Open **Submission Tester Access** on the Daily Check-in screen and enter the private invitation supplied separately. If **Access Active** already appears, continue to Home. Testers get all four modules and the demo for free. No wallet, signature, SKR or SOL is required for this path.
+4. Check **Market access** on Home. If data is unavailable, check the network and device time, then retry after any displayed cooldown. An expired invitation or a full device allocation requires organizer assistance. Never post an invitation, wallet details or private screenshots in an issue.
+
+### Follow SKR through the four modules
+
+Use the public Seeker mint `SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`.
+
+1. **Crypto Radar** — paste the mint or scan its QR code. Check price, 24-hour volume and reserves. Change chart periods, drag the cursor and save SKR as a favorite. For an optional alert test, allow notifications, save a threshold and select **Check Alerts Now**.
+2. **Token Guard** — choose **Open in Guard**. Compare the GeckoTerminal score with mint and freeze authorities, holder concentration and pool liquidity. Unknown means the signal is unavailable. Even a high score cannot guarantee safety.
+3. **Recovery** — open the same token, enter a hypothetical quantity and cost manually, then move the target price slider. Compare future value with break-even. A missing quote leaves the total partial. Unknown acquisition costs cannot produce a reliable return.
+4. **Market Pulse** — compare dominance, movers and trending searches. Select SKR in **Watchlist** to reopen its mint in Radar. Search popularity and price performance measure different things.
+
+See the [tester guide](REVIEW.md) for additional checks.
+
+## Daily Check-in
+
+**Check in whenever you need it.** A real check-in would voluntarily transfer 6 SKR to deceneus.skr for 24 hours of access from confirmation. Network fees may apply and transfers are irreversible. No subscription. No automatic renewal.
+
+**Mainnet check-ins are disabled in this build.** With tester access active, open **Wallet & Settings → Daily Check-in → Check-in Demo**. Choose **Simulate check-in** or **Decline**. Neither action signs a transaction, moves funds, adds a history entry or changes real access.
+
+[Daily Check-in architecture and security](DAILY-CHECK-IN.md) · [Backup release 1.7](https://github.com/DoruNick/seeker-advisor/releases/tag/v1.7)
+
+## Validation and limitations
+
+- **Physical Solana Seeker, build 11** — the owner confirmed upgrade and data retention, wallet-free tester access to live data in all four modules, wallet signing and sync, SPL and manual position valuation, editing and deleting local positions, Watchlist navigation, Check-in Demo and immediate alerts for a satisfied condition.
+- **Physical Solana Seeker, build 12** — the recordings show tester access, charts, token analysis, Recovery, market data and the simulation. They do not establish locked-screen delivery times. Repeat the upgrade and fresh enrollment tests, Recovery auto-scroll and the first Fast Mode interval on the target device.
+- **Build 12 automation** — 49 Android unit tests and 32 backend tests passed. [Android and offline emulator checks](https://github.com/DoruNick/seeker-advisor/actions/runs/49538038062) and [signed Preview HTTPS checks](https://github.com/DoruNick/seeker-advisor/actions/runs/49538038074) ran separately. No real SKR transfer was tested.
 
 ## Build and test
 
@@ -77,10 +106,4 @@ Checks share cached quotes with Radar, rotate through up to four enabled mints p
 
 Install an update signed with the same certificate to keep local data and device authorization. The GitHub Actions runner signs its own debug builds separately.
 
-## Build 12 field checks
-
-Tap a saved Recovery position or **Analyze / Edit** to scroll to Investment. Portfolio overview groups update information and shows the oldest quote time. Unknown quotes stay out of totals. The local simulator and cost calculations are unchanged.
-
-Fast Mode waits the selected interval after starting and after saving an alert. A new threshold does not postpone other active rules. The manual check remains available. Standard mode uses Android JobScheduler independently. Check notification permission, sound settings for the Crypto Radar channel and battery restrictions on the device. Doze can defer network and CPU access. No server stores alert thresholds or sends push notifications.
-
-The owner validated build 11 on a physical Solana Seeker, including tester access, wallet identity and live data in all modules. Build 12 needs a physical retest of scrolling and timing. Automated UI checks use an offline emulator. The signed HTTPS check runs separately.
+In build 12, tapping a saved Recovery card or **Analyze / Edit** should scroll to Investment. Fast Mode waits the selected interval after starting or saving a rule. **Check Alerts Now** remains immediate. Standard monitoring runs independently of Fast Mode.
