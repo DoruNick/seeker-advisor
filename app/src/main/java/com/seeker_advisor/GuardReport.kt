@@ -69,13 +69,15 @@ private fun Explain(title: String, value: String, description: String) {
 @Composable internal fun GuardReport(mint: String, refresh: Int) {
     val s = LocalSession.current
     val context = LocalContext.current
+    var created by remember(mint,refresh) { mutableStateOf<Instant?>(null) }
     var holderSummary by remember(mint,refresh) { mutableStateOf("Unknown") }
     Block(tr("GeckoTerminal Score","Scor GeckoTerminal")) {
         Help(Topic.SCORE)
         Text(tr("Not a guarantee of token safety.","Nu garantează siguranța tokenului."), color=accent(3))
         Data("solana/$mint/info",refresh) { json ->
             val a = json.attrs()
-            LaunchedEffect(mint) {
+            LaunchedEffect(mint,json) {
+                created=if(a.str("address")==mint) a.str("token_created_at")?.let { runCatching { Instant.parse(it) }.getOrNull() } else null
                 if (a.str("address") == mint) s.put("recent", recentList(mint,s.list("recent")).joinToString(","))
             }
             val score = a.num("gt_score")?.takeIf { it.toDouble() in 0.0..100.0 }
@@ -152,7 +154,9 @@ private fun Explain(title: String, value: String, description: String) {
             Line(tr("Volume · 24h","Volum · 24h"),s.compact(a.optJSONObject("h24_volume_usd")?.num(mint)))
             Line(tr("Total reserves","Rezerve totale"),s.compact(a.optJSONObject("total_reserve_in_usd")?.num(mint)))
         }
-        Line(tr("Token age","Vârsta tokenului"),tr("Not available","Indisponibil"))
+        val days=created?.takeUnless { it.isAfter(Instant.now()) }?.let { Duration.between(it,Instant.now()).toDays() }
+        Line(tr("Token age","Vârsta tokenului"),days?.let { "$it "+tr("days","zile") }
+            ?: tr("Not available from provider","Indisponibilă la furnizor"))
         Data("solana/$mint/pools",refresh) { json ->
             val pool = json.optJSONObject("data")?.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")
             Text(pool?.str("name") ?: tr("Unknown","Necunoscut"))

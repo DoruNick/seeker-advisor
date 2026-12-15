@@ -120,7 +120,7 @@ internal fun windowChange(rows: List<Tick>, duration: Long): BigDecimal? {
         }
     }
     Slider(pointer,{pointer=it})
-    Text((selected.value*factor).stripTrailingZeros().toPlainString()+" "+s.unit,color=color)
+    Text(s.money(selected.value),color=color)
     Text(Instant.ofEpochMilli(selected.at).localTime(),style=MaterialTheme.typography.bodySmall)
     Line(tr("Low / high","Minim / maxim"),s.money(minimum)+" / "+s.money(maximum))
 }

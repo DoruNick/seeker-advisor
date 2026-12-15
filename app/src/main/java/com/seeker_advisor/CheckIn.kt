@@ -45,6 +45,7 @@ internal data class Pass(val data:JSONObject,val received:Long) {
 internal class DailyAccess(private val context:Context) {
     var pass by mutableStateOf<Pass?>(null)
     var busy by mutableStateOf(false)
+    var accessFailure by mutableStateOf<AccessError?>(null)
     var error by mutableStateOf(false)
     var order by mutableStateOf<JSONObject?>(null)
     var notice by mutableStateOf("")
@@ -67,6 +68,7 @@ internal class DailyAccess(private val context:Context) {
         if(busy) return
         val current=revision
         busy=true
+        accessFailure=null
         error=false
         notice=""
         val start=SystemClock.elapsedRealtime()
@@ -85,7 +87,7 @@ internal class DailyAccess(private val context:Context) {
             context.getSharedPreferences("advisor",0).edit().putString("checkWallet",value.wallet).apply()
             RadarMonitor.schedule(context,active && RadarMonitor.enabled(context))
         } catch(e:kotlinx.coroutines.CancellationException) { throw e }
-        catch(_:Exception) { if(current==revision) error=true }
+        catch(e:Exception) { if(current==revision) { accessFailure=e as? AccessError; error=true } }
         finally { busy=false }
     }
 }

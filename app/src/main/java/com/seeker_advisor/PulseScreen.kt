@@ -1,6 +1,8 @@
 package com.seeker_advisor
 
 import androidx.compose.material3.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -15,7 +17,7 @@ import org.json.JSONObject
 internal fun batchPath(mints: Collection<String>) =
     "batch/" + mints.filter(::validMint).distinct().sorted().joinToString(",")
 
-internal fun batchTokens(root: JSONObject) = root.optJSONArray("data")?.objects().orEmpty()
+internal fun batchTokens(root: JSONObject) = (root.optJSONObject("data")?.optJSONArray("data") ?: root.optJSONArray("data"))?.objects().orEmpty()
     .mapNotNull { it.optJSONObject("attributes") }.filter { validMint(it.optString("address")) }
     .associateBy { it.optString("address") }
 
@@ -52,10 +54,12 @@ internal fun batchTokens(root: JSONObject) = root.optJSONArray("data")?.objects(
         if(full && NATIVE_SOL in items) {
             Data("markets",refresh) { result ->
                 val coin=result.getJSONArray("data").objects().find { it.str("id")=="solana" }
+                Column(Modifier.fillMaxWidth().clickable { s.go(1,NATIVE_SOL) }) {
                 Logo(coin?.str("image"),"SOL")
                 Line("Solana · SOL",s.money(nativePrice(result)))
                 val change=coin?.num("price_change_percentage_24h")
                 Line("24h",change.percent(),direction(change))
+            }
             }
             Favorite(NATIVE_SOL)
             OpenToken(NATIVE_SOL)
@@ -74,11 +78,13 @@ internal fun batchTokens(root: JSONObject) = root.optJSONArray("data")?.objects(
             batch.forEach { mint ->
                 HorizontalDivider()
                 val token = metadata[mint]
+                Column(Modifier.fillMaxWidth().testTag("watch-$mint").clickable { s.go(1,mint) }) {
                 if (token!=null) TokenRow(token) { s.go(1,it) }
                 else Text(s.get("label:$mint","Solana")+" · "+mint.short())
                 Line(tr("Price","Preț"),s.money(prices?.optJSONObject("token_prices")?.num(mint)))
                 val change = prices?.optJSONObject("h24_price_change_percentage")?.num(mint)
                 Line("24h",change.percent(),direction(change))
+                }
                 Favorite(mint)
                 if(token!=null) { OpenToken(mint); ExpandChart(mint,refresh) }
             }

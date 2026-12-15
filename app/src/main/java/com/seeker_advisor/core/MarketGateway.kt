@@ -34,7 +34,7 @@ private fun JSONObject.number(key: String) = optString(key).toBigDecimalOrNull()
 private fun JSONObject.attributes() = getJSONObject("data").getJSONObject("data").getJSONObject("attributes")
 private fun JSONObject.time() = Instant.parse(getString("fetchedAt"))
 
-class AccessError(val status: Int) : Exception()
+class AccessError(val status: Int, val reason:String="", val retrySeconds:Long=60) : Exception()
 
 object SecureGateway : MarketGateway {
     @Volatile internal var wallet=""
@@ -45,7 +45,7 @@ object SecureGateway : MarketGateway {
     val online = mutableStateOf<Boolean?>(null)
     val cache = MarketCache<JSONObject>()
     private val slots = Semaphore(3)
-    @Volatile private var cooldown = 0L
+    @Volatile private var cooldown: Pair<Long,AccessError>? = null
 
     suspend fun health() {
         online.value = withContext(Dispatchers.IO) {
@@ -74,7 +74,7 @@ object SecureGateway : MarketGateway {
         }
         return cache.get(path, ttl) {
             slots.withPermit {
-                if (System.currentTimeMillis() < cooldown) throw AccessError(429)
+                cooldown?.let { if (android.os.SystemClock.elapsedRealtime() < it.first) throw it.second }
                 try { remote(path, null) } catch (_: IOException) {
                     delay(1500)
                     remote(path, null)
@@ -97,7 +97,14 @@ object SecureGateway : MarketGateway {
             connection.readTimeout = 11000
             val status = connection.responseCode
             online.value = true
-            if (status == 429) cooldown = System.currentTimeMillis() + 60_000
+            if (status == 429) {
+                val detail = runCatching { connection.errorStream?.bufferedReader()?.use { JSONObject(it.readText()) } }.getOrNull()
+                val reason = detail?.optString("reason").orEmpty()
+                val failure = AccessError(429,reason,detail?.optLong("retryAfter",60)?.coerceIn(5,3600) ?: 60)
+                if (!control && reason in setOf("provider","device_minute","device_day","traffic","traffic_day"))
+                    cooldown = (android.os.SystemClock.elapsedRealtime()+failure.retrySeconds*1000) to failure
+                throw failure
+            }
             if (status == 403 && code == null) { access.value = false; cache.clear() }
             if (status != 200) throw AccessError(status)
             if (!control && code == null) access.value = true
@@ -122,11 +129,24 @@ object SecureGateway : MarketGateway {
         require(validMint(mint))
         val previous = cache.peek("solana/$mint/quote")
         val response = read("solana/$mint/quote")
+        return quoteFrom(response,mint,response===previous)
+    }
+
+    suspend fun quotes(mints:List<String>):Map<String,Quote> {
+        require(mints.isNotEmpty() && mints.size<=20 && mints.all(::validMint))
+        if(mints.size==1) return mapOf(mints.single() to quoteBySolanaMint(mints.single()))
+        val path="quotes/"+mints.distinct().sorted().joinToString(",")
+        val previous=cache.peek(path)
+        val result=read(path)
+        return mints.mapNotNull { m -> runCatching { m to quoteFrom(result,m,result===previous) }.getOrNull() }.toMap()
+    }
+
+    private fun quoteFrom(response:JSONObject,mint:String,previous:Boolean):Quote {
         val data = response.attributes()
         fun metric(name: String) = data.optJSONObject(name)?.number(mint)
         return Quote(requireNotNull(metric("token_prices")).also { require(it.signum() > 0) },
             response.time(), metric("h24_volume_usd"), metric("total_reserve_in_usd"),
-            metric("h24_price_change_percentage"), response === previous || response.optBoolean("cached"))
+            metric("h24_price_change_percentage"), previous || response.optBoolean("cached"))
     }
 
     override suspend fun risk(mint: String): Risk {

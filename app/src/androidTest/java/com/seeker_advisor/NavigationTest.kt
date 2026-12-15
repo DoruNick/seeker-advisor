@@ -65,16 +65,16 @@ class NavigationTest {
         frame(1)
         tester()
         ui.onNodeWithContentDescription("Settings").performClick()
-        ui.onNodeWithText("Payment Demo").performScrollTo()
+        ui.onNodeWithText("Check-in Demo").performScrollTo()
         frame(2)
-        ui.onNodeWithText("Payment Demo").performClick()
+        ui.onNodeWithText("Check-in Demo").performClick()
         ui.onNodeWithText("Simulation only").assertIsDisplayed()
         frame(3)
-        ui.onNodeWithText("Simulate approval").performClick()
-        ui.onNodeWithText("Simulated confirmation",substring=true).assertIsDisplayed()
+        ui.onNodeWithText("Simulate check-in").performClick()
+        ui.onNodeWithText("Check-in simulation successful",substring=true).assertIsDisplayed()
         frame(4)
         ui.onNodeWithText("OK").performClick()
-        ui.onNodeWithText("Payment Demo").performClick()
+        ui.onNodeWithText("Check-in Demo").performClick()
         ui.onNodeWithText("Decline").performClick()
         ui.onNodeWithText("Simulation declined",substring=true).assertIsDisplayed()
         ui.onNodeWithText("OK").performClick()
@@ -89,6 +89,18 @@ class NavigationTest {
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithText("Explore").assertExists()
         }
+    }
+
+    @Test fun watchlistOpensExactRadarMint() {
+        tester()
+        val s=androidx.lifecycle.ViewModelProvider(ui.activity)[MainViewModel::class.java].session
+        val old=s.get("favorites")
+        try {
+            ui.runOnIdle { s.put("favorites",SKR); s.go(4) }
+            ui.onNodeWithTag("watch-$SKR").performScrollTo().performClick()
+            ui.onNodeWithTag("tab-1").assertIsSelected()
+            ui.runOnIdle { org.junit.Assert.assertEquals(SKR,s.selections[1]) }
+        } finally { ui.runOnIdle { s.put("favorites",old) } }
     }
 
     @Test fun preserveSearchAcrossTabs() {

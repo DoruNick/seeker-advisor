@@ -14,7 +14,7 @@ android {
         applicationId = "com.seeker_advisor"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
+        versionCode = 11
         versionName = "1.8"
         buildConfigField("boolean","MAINNET_PAYMENTS","false")
 

@@ -95,7 +95,7 @@ internal fun Settings(state: WalletUiState, connect: () -> Unit, sign: () -> Uni
     Block(tr("Privacy & security","Confidențialitate și securitate")) {
         Text(tr("Background checks send public token mints to the market gateway. Thresholds stay on this device.",
             "În fundal se trimit adresele mint publice către serverul pieței. Pragurile rămân pe dispozitiv."))
-        Text(tr("Daily Check-in sends your public wallet and proof to the access server. Payment references, confirmed signatures and access periods are stored there. Clearing local data does not delete blockchain records.",
+        Text(tr("Daily Check-in sends your public wallet and proof to the access server. Check-in references, confirmed signatures and access periods are stored there. Clearing local data does not delete blockchain records.",
             "Check-in trimite adresa publică și dovada controlului către server. Referințele, semnăturile confirmate și perioadele de acces sunt păstrate pe server. Ștergerea locală nu elimină tranzacțiile din blockchain."))
         Text(tr("Read-only portfolio. Private keys never accessed. Investment costs stored locally. Sync sends public addresses and transaction IDs to Solana RPC. Market requests never include your costs.",
             "Portofoliu doar pentru citire. Cheile private nu sunt accesate. Costurile investițiilor rămân local. Sincronizarea transmite adrese publice și identificatori de tranzacții către Solana RPC. Costurile nu ajung la server."))

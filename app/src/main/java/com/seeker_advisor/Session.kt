@@ -65,6 +65,8 @@ internal class Session(context: Context) {
     val factor get() = if (eur) rate else BigDecimal.ONE
     fun compact(usd: BigDecimal?) = if (usd == null || factor == null) tr("Unknown", "Necunoscut")
         else (usd * requireNotNull(factor)).compact(unit)
+    fun amount(usd:BigDecimal?) = if(usd==null || factor==null) tr("Unknown","Necunoscut")
+        else (usd * requireNotNull(factor)).amountText(unit)
     fun money(usd: BigDecimal?) = if (usd == null || factor == null) tr("Unknown", "Necunoscut")
         else (usd * requireNotNull(factor)).show(" $unit")
     fun tr(en: String, romanian: String) = if (ro) romanian else en

@@ -88,7 +88,7 @@ internal suspend fun <T> pollMarket(
             throw e
         } catch (e: Exception) {
             onFailure(e)
-            if (!monitor || (e is AccessError && e.status !in 500..599)) return
+            if (!monitor || (e is AccessError && e.status !in 500..599 && !(e.status==429 && e.reason in setOf("busy","minute","device_minute","traffic","provider")))) return
         }
         if (monitor) waitForNext(60_000L)
     } while (monitor)

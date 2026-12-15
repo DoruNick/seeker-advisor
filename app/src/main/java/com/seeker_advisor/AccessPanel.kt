@@ -8,14 +8,27 @@ import com.seeker_advisor.core.SecureGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal fun limitMessage(e: AccessError, ro:Boolean):String {
+    val (en,local)=when(e.reason) {
+        "enrollment" -> "Tester device limit reached. Contact the organizer." to "Limita de dispozitive pentru juriu a fost atinsă. Contactează organizatorul."
+        "provider" -> "CoinGecko rate limit. Retry later." to "Limită temporară CoinGecko. Reîncearcă mai târziu."
+        "day","device_day","traffic_day" -> "Daily request limit reached." to "Limita zilnică de cereri a fost atinsă."
+        "month","budget" -> "Shared API budget exhausted." to "Cota API comună este epuizată."
+        else -> "Temporary request limit. Retry in ${e.retrySeconds}s." to "Limită temporară. Reîncearcă în ${e.retrySeconds}s."
+    }
+    return if(ro) local else en
+}
+
 internal fun accessMessage(e: Exception, ro: Boolean = false) = if(ro) when((e as? AccessError)?.status) {
-    401,403,409 -> "Verifică ora telefonului și codul de invitație din Setări → Acces piață."
-    429 -> "Limită de utilizare sau activare atinsă. Reîncearcă mai târziu."
+    401,403,409 -> "Verifică portofelul sau invitația și ora automată a telefonului."
+    429 -> limitMessage(e,true)
+    502 -> "Furnizorul de date este indisponibil."
     503 -> "Serviciul de date este indisponibil sau neconfigurat."
     else -> "Date indisponibile. Verifică internetul și adresa mint, apoi reîncearcă."
 } else when ((e as? AccessError)?.status) {
-    401, 403, 409 -> "Check the phone clock and enter your invitation under Market access in Settings."
-    429 -> "Usage or enrollment limit reached. Try later or contact the organizer."
+    401, 403, 409 -> "Verify your wallet or tester invitation and check automatic date and time."
+    429 -> limitMessage(e,false)
+    502 -> "Market data provider unavailable."
     503 -> "Market gateway unavailable or not configured."
     else -> "Data unavailable. Check your connection and mint, then retry."
 }
@@ -44,7 +57,8 @@ internal fun AccessPanel(daily:DailyAccess) {
                 try {
                     val wallet=s.wallet.orEmpty()
                     daily.request(wallet) { SecureGateway.daily("enroll",wallet,code=invitation) }
-                    check(daily.pass?.jury==true)
+                    daily.accessFailure?.let { throw it }
+                    check(!daily.error && daily.pass?.jury==true)
                     message = s.tr("Market access activated","Acces activat")
                     open = false
                 } catch (e: CancellationException) {

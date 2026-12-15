@@ -20,9 +20,11 @@ internal fun notifyRadar(context: Context, mint: String, text: String) {
         != PackageManager.PERMISSION_GRANTED) return
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel("radar","Crypto Radar",NotificationManager.IMPORTANCE_DEFAULT))
+    val s=Session(context)
+    val label=if(mint==NATIVE_SOL) "Solana · SOL" else s.get("label:$mint",mint.short())
     val note = NotificationCompat.Builder(context,"radar").setSmallIcon(android.R.drawable.ic_dialog_info)
         .setVisibility(android.app.Notification.VISIBILITY_PRIVATE).setContentIntent(radarIntent(context))
-        .setContentTitle("Crypto Radar · " + (if(mint==NATIVE_SOL) "SOL" else mint.short())).setContentText(text)
+        .setContentTitle(label+" · Crypto Radar").setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).build()
     manager.notify(mint, 15, note)
 }
@@ -60,7 +62,8 @@ internal fun Alerts(mint: String, quote: Quote, fresh: Boolean, poll: Int, manua
     Block(tr("Smart Alerts","Alerte inteligente")) {
         Help(Topic.ALERT)
         MonitoringControls()
-        if(checked.isNotBlank()) Text(tr("Last checked · ","Ultima verificare · ")+checked)
+        val stamp=checked.ifBlank { s.get("lastCheck:$mint") }
+        if(stamp.isNotBlank()) Text(tr("Last checked · ","Ultima verificare · ")+stamp)
         Text(tr("Target interval · ${s.seconds}s","Interval vizat · ${s.seconds}s"))
         Text(tr("Last quote · ","Ultima cotație · ") + quote.observedAt.localTime())
         rules.forEachIndexed { i, rule ->

@@ -13,8 +13,14 @@ import java.util.Locale
 
 internal fun BigDecimal?.show(unit: String = " USD", locale: Locale = Locale.getDefault()): String {
     val value = this ?: return "Unknown"
-    val digits = if (unit in listOf(" USD"," EUR") && value.signum() != 0 && value.abs() < BigDecimal.ONE)
-        maxOf(2, value.scale() - value.precision() + 8) else 2
+    val digits = when {
+        unit !in listOf(" USD"," EUR") || value.signum()==0 -> 2
+        value.abs() < BigDecimal("0.0001") -> value.scale() - value.precision() + 8
+        value.abs() < BigDecimal.ONE -> 5
+        value.abs() < BigDecimal.TEN -> 4
+        value.abs() < BigDecimal("100") -> 3
+        else -> 2
+    }
     return NumberFormat.getNumberInstance(locale).apply {
         isGroupingUsed = true
         minimumFractionDigits = 2
@@ -22,6 +28,10 @@ internal fun BigDecimal?.show(unit: String = " USD", locale: Locale = Locale.get
         roundingMode = RoundingMode.HALF_UP
     }.format(value) + unit
 }
+
+internal fun BigDecimal.amountText(unit:String, locale:Locale=Locale.getDefault()) =
+    if(abs()<BigDecimal.ONE) show(" $unit",locale)
+    else setScale(2,RoundingMode.HALF_UP).show(" $unit",locale)
 
 internal fun Instant.localTime(zone: ZoneId = ZoneId.systemDefault()): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss z").withZone(zone).format(this)

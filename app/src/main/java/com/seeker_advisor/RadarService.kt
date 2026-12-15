@@ -62,6 +62,8 @@ internal object RadarMonitor {
         if (quote.observedAt.toEpochMilli() < p.getLong(stamp,0)) return false
         val edit = p.edit().putLong(stamp,quote.observedAt.toEpochMilli())
         val lines = mutableListOf<String>()
+        val detected=java.time.Instant.now()
+        edit.putString("lastCheck:$mint",detected.localTime())
         val fx = if (s.eur) p.getString("fxRate",null)?.toBigDecimalOrNull() else null
         fun amount(v: BigDecimal?) = if(fx!=null) v?.times(fx).show(" EUR") else v.show()
         rules.forEachIndexed { i,r ->
@@ -74,7 +76,8 @@ internal object RadarMonitor {
             }
         }
         edit.apply()
-        if(lines.isNotEmpty() && s.get("notify")=="1") notifyRadar(c,mint,lines.joinToString("\n"))
+        if(lines.isNotEmpty() && s.get("notify")=="1") notifyRadar(c,mint,lines.joinToString("\n")+"\n"+
+            s.tr("Detected · ","Detectată · ")+detected.localTime())
         return lines.isNotEmpty()
     }
 
@@ -88,18 +91,26 @@ internal object RadarMonitor {
             .map { it.split(':')[1] }.distinct().filter(::assetKey).sortedBy { p.getLong("checked:$it",0) }
         val interval = Session(c).seconds*1000
         // Reserve headroom for interactive requests and rotate across large sets.
-        for(mint in mints.take(4)) {
+        val due=mints.take(4).filter { now-p.getLong("checked:$it",0)>=interval }
+        val spl=due.filterNot { it==NATIVE_SOL }
+        val grouped=if(spl.size>1) try { SecureGateway.quotes(spl) }
+            catch(e:CancellationException) { throw e }
+            catch(e:AccessError) {
+                if(e.status==429) p.edit().putLong("pause",now+e.retrySeconds*1000).apply()
+                emptyMap()
+            } catch(_:Exception) { emptyMap() } else null
+        for(mint in due) {
             if(!enabled(c)) break
             if(now-p.getLong("checked:$mint",0)<interval) continue
             p.edit().putLong("checked:$mint",now).apply()
             try {
-                val quote = SecureGateway.quoteBySolanaMint(mint)
+                val quote = if(grouped!=null && mint!=NATIVE_SOL) grouped[mint] ?: continue else SecureGateway.quoteBySolanaMint(mint)
                 currentCoroutineContext().ensureActive()
                 if(enabled(c)) evaluate(c,mint,quote)
             } catch(e: CancellationException) { throw e }
             catch(e: AccessError) {
                 if(e.status in listOf(401,403,429)) {
-                    p.edit().putLong("pause",now+15*60_000L).apply()
+                    p.edit().putLong("pause",now+(if(e.status==429) e.retrySeconds*1000 else 15*60_000L)).apply()
                     break
                 }
             } catch(_: Exception) { break }

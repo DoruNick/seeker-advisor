@@ -50,22 +50,24 @@ import java.time.Instant
         }
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
             Text("6 SKR",fontSize=38.sp,fontWeight=FontWeight.Bold,color=accent(1))
-            Text(tr("24 hours of full access.","Acces complet pentru 24 de ore."))
+            Text(tr("Unlock 24 hours of full access.","Deblochează acces complet pentru 24 de ore."))
         }
         if(landing) {
             listOf("Crypto Radar","Token Guard","Recovery","Market Pulse").forEachIndexed { i,name ->
                 Text("✓   "+name,color=accent(i+1),fontWeight=FontWeight.Medium)
             }
         }
-        Text(tr("Pay only when you need it.","Plătești doar când ai nevoie."))
+        Text(tr("Check in whenever you need it.","Fă check-in când ai nevoie."))
         Text(tr("No subscription. No automatic renewal.","Fără abonament. Fără reînnoire automată."),style=MaterialTheme.typography.bodySmall)
+        Text(tr("A real check-in transfers 6 SKR to deceneus.skr at your request. Network fees may apply. Transfers are irreversible.",
+            "Un check-in real transferă la cererea ta 6 SKR către deceneus.skr. Se pot aplica taxe de rețea. Transferurile sunt ireversibile."),style=MaterialTheme.typography.bodySmall)
         if(!daily.active) {
             Button(onClick={request("order")},modifier=Modifier.fillMaxWidth(),
                 enabled=verified && pass.enabled && !daily.busy && !pass.pending && daily.order==null) {
                 Text(tr("Check in with 6 SKR","Efectuează check-in cu 6 SKR"))
             }
-            if(pass?.enabled!=true) Text(tr("Mainnet payments disabled. No SKR will be spent.",
-                "Plățile Mainnet sunt dezactivate. Nu se cheltuie SKR."),style=MaterialTheme.typography.bodySmall)
+            if(pass?.enabled!=true) Text(tr("Mainnet check-in currently disabled. No SKR will be spent.",
+                "Check-in-ul Mainnet este dezactivat momentan. Nu se cheltuie SKR."),style=MaterialTheme.typography.bodySmall)
             if(address.isBlank()) OutlinedButton(onClick=connect,enabled=!daily.busy) {
                 Text(tr("Connect wallet","Conectează portofelul"))
             } else if(!verified) {
@@ -79,32 +81,32 @@ import java.time.Instant
         if(pass?.jury==true && daily.active) Demo()
         if(!verified && daily.active && address.isNotBlank())
             TextButton(onClick={vm.authenticate(host)},enabled=!daily.busy) {
-                Text(tr("Verify for payment history","Verifică pentru istoricul plăților"))
+                Text(tr("Verify for check-in history","Verifică pentru istoricul check-in-urilor"))
             }
         if(daily.busy) LinearProgressIndicator()
-        if(daily.error) Text(tr("Unable to confirm access. Check your connection or wallet approval. Refresh before trying again.",
+        if(daily.error) Text(daily.accessFailure?.let { accessMessage(it,s.ro) } ?: tr("Unable to confirm access. Check your connection or wallet approval. Refresh before trying again.",
             "Acces neconfirmat. Verifică internetul sau aprobarea din portofel. Actualizează înainte de a reîncerca."),color=MaterialTheme.colorScheme.error)
         when(daily.notice) {
             "SOL" -> Text(tr("Insufficient SOL for the network fee","SOL insuficient pentru taxa rețelei"))
             "SKR" -> Text(tr("No eligible account with 6 SKR","Niciun cont eligibil cu 6 SKR"))
         }
-        if(pass?.pending==true) Text(tr("Payment pending. Do not send again.","Plată în curs. Nu retrimite."))
+        if(pass?.pending==true) Text(tr("Check-in pending. Do not send again.","Check-in în curs. Nu retrimite."))
         TextButton(onClick={request(if(pass?.pending==true && pass.enabled) "recover" else "status")},enabled=!daily.busy) {
             Text(tr("Refresh access","Actualizează accesul"))
         }
         if(!landing) {
-            Text(tr("Payment History","Istoricul plăților"),style=MaterialTheme.typography.titleMedium)
+            Text(tr("Check-in History","Istoricul check-in-urilor"),style=MaterialTheme.typography.titleMedium)
             if(verified) {
                 Text(address)
                 val history=pass.data.optJSONArray("history")?.objects().orEmpty()
-                if(history.isEmpty()) Text(tr("No confirmed payments","Nicio plată confirmată"))
+                if(history.isEmpty()) Text(tr("No confirmed check-ins.","Niciun check-in confirmat."))
                 history.forEachIndexed { i,row ->
-                    if(i==0) Text(tr("Last payment","Ultima plată"))
+                    if(i==0) Text(tr("Last check-in","Ultimul check-in"))
                     TextButton(onClick={links.openUri("https://explorer.solana.com/tx/"+row.getString("signature"))}) {
                         Text("6 SKR · "+Instant.ofEpochMilli(row.getLong("paid")).localTime()+" ↗")
                     }
                 }
-            } else Text(tr("Verify your wallet to view payments.","Verifică portofelul pentru a vedea plățile."))
+            } else Text(tr("Verify your wallet to view your check-in history.","Verifică portofelul pentru a vedea istoricul check-in-urilor."))
         }
     }
     if(landing) Text(tr("Developed by Deceneus","Dezvoltat de Deceneus"))
@@ -121,17 +123,17 @@ import java.time.Instant
 
 @Composable internal fun Demo() {
     var step by remember { mutableIntStateOf(0) }
-    OutlinedButton(onClick={step=1}) { Text(tr("Payment Demo","Demonstrație de plată")) }
+    OutlinedButton(onClick={step=1}) { Text(tr("Check-in Demo","Demonstrație de check-in")) }
     if(step>0) AlertDialog(onDismissRequest={step=0},
         title={Text(tr("Simulation only","Doar simulare"))},
         text={Text(when(step) {
             1 -> tr("6 SKR · deceneus.skr · 24 hours. No network fee, wallet signature or transfer.",
                 "6 SKR · deceneus.skr · 24 de ore. Fără taxă, semnătură sau transfer.")
-            2 -> tr("Simulated confirmation · Full Access for 24 hours. No real access changes.",
-                "Confirmare simulată · Acces complet 24 de ore. Accesul real rămâne neschimbat.")
-            else -> tr("Simulation declined. No payment.","Simulare refuzată. Nicio plată.")
+            2 -> tr("Check-in simulation successful · Full Access for 24 hours. No real access changes.",
+                "Simularea check-in-ului a reușit · Acces complet 24 de ore. Accesul real rămâne neschimbat.")
+            else -> tr("Simulation declined. No transfer.","Simulare refuzată. Niciun transfer.")
         })},
         confirmButton={TextButton(onClick={step=if(step==1) 2 else 0}) {
-            Text(if(step==1) tr("Simulate approval","Simulează aprobarea") else "OK") }},
+            Text(if(step==1) tr("Simulate check-in","Simulează check-in-ul") else "OK") }},
         dismissButton={if(step==1) TextButton(onClick={step=3}) { Text(tr("Decline","Refuză")) }})
 }

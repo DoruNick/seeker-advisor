@@ -64,50 +64,99 @@ import org.json.JSONObject
     if (rows.isEmpty()) return
     val mints = rows.filterNot { it.native }.map { it.mint }.distinct().sorted()
     val prices = remember(mints) { mutableStateMapOf<String,JSONObject>() }
-    mints.chunked(20).forEach { batch ->
-        Data(batchPath(batch),refresh) { result ->
-            LaunchedEffect(result,prices,refresh,mints) { prices.putAll(batchTokens(result)) }
+    val hasSol=rows.any { it.native }
+    var solPrice by remember { mutableStateOf<BigDecimal?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var stamps by remember { mutableStateOf(listOf<String>()) }
+    LaunchedEffect(mints,hasSol,refresh) {
+        loading=true
+        failure=null
+        val times=linkedSetOf<String>()
+        suspend fun load(path:String):JSONObject? {
+            val old=SecureGateway.cache.peek(path)
+            val data=try { SecureGateway.read(path) }
+            catch(e:CancellationException) { throw e }
+            catch(e:Exception) {
+                failure=accessMessage(e,s.ro)
+                old ?: return null
+            }
+            val label=when {
+                failure!=null && old===data -> s.tr("Stale","Date vechi")
+                old===data || data.optBoolean("cached") -> s.tr("Cached","Din cache")
+                else -> s.tr("Updated","Actualizat")
+            }
+            times.add("$label · "+data.stamp())
+            return data
+        }
+        try {
+            if(hasSol) solPrice=load("markets")?.let(::nativePrice)
+            for(batch in mints.chunked(20)) {
+                val result=load(batchPath(batch))
+                val current=result?.let(::batchTokens).orEmpty().filterKeys { it in batch }
+                val missing=batch.filter { current[it]?.num("price_usd")?.signum()!=1 }
+                val fallback=if(missing.isNotEmpty() && failure==null)
+                    load(batchPath(missing).replace("batch/","watch/"))?.optJSONObject("data")
+                        ?.optJSONObject("data")?.optJSONObject("attributes")?.optJSONObject("token_prices")
+                    else null
+                for(m in batch) {
+                    val token=current[m]?.let { JSONObject(it.toString()) } ?: JSONObject()
+                    if(m in missing) {
+                        val price=fallback?.num(m)?.takeIf { it.signum()>0 }
+                        token.put("price_usd",price?.toPlainString() ?: JSONObject.NULL)
+                    }
+                    prices[m]=token
+                    val name=token.str("name")
+                    val symbol=token.str("symbol")
+                    if(!name.isNullOrBlank() && !symbol.isNullOrBlank()) s.put("label:$m","$name · $symbol")
+                }
+            }
+        } finally {
+            stamps=times.toList()
+            loading=false
         }
     }
-    var solPrice by remember { mutableStateOf(SecureGateway.cache.peek("markets")?.let(::nativePrice)) }
-    if (rows.any { it.native }) Data("markets",refresh) { result ->
-        LaunchedEffect(result,refresh) { solPrice = nativePrice(result) }
-    }
-    fun unitPrice(h: Holding) = if (h.native) solPrice else prices[h.mint]?.num("price_usd")
+    fun unitPrice(h: Holding) = if (h.native) solPrice else prices[h.mint]?.num("price_usd")?.takeIf { it.signum()>0 }
     fun value(h: Holding) = unitPrice(h)?.times(h.quantity)
     Block(tr("Portfolio overview","Sumar portofoliu")) {
+        if(loading) LinearProgressIndicator()
+        else stamps.forEach { Text(it,style=MaterialTheme.typography.labelSmall) }
+        failure?.let { Text(it,color=MaterialTheme.colorScheme.error) }
         val known = rows.filter { it.cost != null && value(it)!=null }
         val total = rows.mapNotNull { value(it) }
         val cost = known.sumOf { it.cost!! }
         val pnl = known.sumOf { value(it)!! - it.cost!! }
-        Line(tr("Current value","Valoare curentă"),s.money(total.takeIf { it.isNotEmpty() }?.sumOf { it }))
-        if (total.size < rows.size) Text(tr("Partial valuation · missing prices","Evaluare parțială · lipsesc prețuri"))
+        Line(tr("Current value","Valoare curentă"),s.amount(total.takeIf { it.isNotEmpty() }?.sumOf { it }))
+        if (!loading && total.size < rows.size) Text(tr("Partial valuation · missing prices","Evaluare parțială · lipsesc prețuri"))
         if (known.size < rows.size) Text(tr("Incomplete P&L · only priced holdings with a known cost",
             "Rezultat incomplet · doar poziții cu preț și cost cunoscut"),color=accent(3))
         if (rows.any { it.estimated }) Text(tr("Includes estimates","Include estimări"))
-        Line(tr("Investment cost","Costul investiției"),s.money(rows.mapNotNull { it.cost }.takeIf { it.isNotEmpty() }?.sumOf { it }))
+        Line(tr("Investment cost","Costul investiției"),s.amount(rows.mapNotNull { it.cost }.takeIf { it.isNotEmpty() }?.sumOf { it }))
         if (cost.signum()>0) {
-            Line(s.tr("P&L","Profit / pierdere"),s.money(pnl),direction(pnl))
+            Line(s.tr("P&L","Profit / pierdere"),s.amount(pnl),direction(pnl))
             Line(tr("Return","Randament"),pnl.movePointRight(2).over(cost).show("%"),direction(pnl))
         }
-        TextButton(onClick={refresh++}) { Text(tr("Refresh prices","Actualizează prețuri")) }
+        TextButton(enabled=!loading,onClick={refresh++}) { Text(tr("Refresh prices","Actualizează prețuri")) }
     }
     for (row in rows) {
         val token = prices[row.mint]
         val name = if (row.native) "Solana · SOL" else
-            token?.let { it.optString("name")+" · "+it.optString("symbol") } ?: s.get("label:"+row.mint,row.mint.short())
+            token?.takeIf { !it.str("name").isNullOrBlank() }?.let { it.optString("name")+" · "+it.optString("symbol") } ?: s.get("label:"+row.mint,row.mint.short())
         Block(name) {
-            Text((if(row.owner.isBlank()) tr("Manual","Manual") else row.owner.short()) + " · " +
+            Text((if(row.owner.isBlank()) tr("Manual","Manual") else tr("Imported","Importată")+" · "+row.owner.short()) + " · " +
                 if(row.native) s.tr("Native SOL","SOL nativ") else row.mint.short())
             Line(tr("Quantity","Cantitate"),row.quantity.stripTrailingZeros().toPlainString())
             Line(tr("Price","Preț"),s.money(unitPrice(row)))
-            Line(tr("Value","Valoare"),s.money(value(row)))
+            if(!loading && unitPrice(row)==null) Text(if(failure!=null)
+                tr("Quote retrieval incomplete","Preluarea cotațiilor este incompletă")
+                else tr("No market quote for this mint","Nu există cotație pentru acest mint"))
+            Line(tr("Value","Valoare"),s.amount(value(row)))
             val basis = row.cost
             if (basis==null) Text(tr("Unknown cost basis","Cost de achiziție necunoscut"))
             else {
-                Line(if(row.estimated) tr("Estimated cost","Cost estimat") else tr("Confirmed cost","Cost confirmat"),s.money(basis))
+                Line(if(row.estimated) tr("Estimated cost","Cost estimat") else tr("Confirmed cost","Cost confirmat"),s.amount(basis))
                 val pnl = value(row)?.minus(basis)
-                Line(s.tr("P&L","Profit / pierdere"),s.money(pnl),direction(pnl))
+                Line(s.tr("P&L","Profit / pierdere"),s.amount(pnl),direction(pnl))
                 if (row.estimated) Text(s.tr("Jupiter · USDC outflow ≈ USD. Check transfers, fees and the USDC peg.","Jupiter · USDC cheltuit ≈ USD. Verifică transferurile, taxele și paritatea."))
             }
             Row {
@@ -165,16 +214,16 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
                 isError=cost.isNotBlank() && entered==null)
             if (paid == null) Text(tr("Unknown cost basis","Cost necunoscut"))
             else if(quantity!=null) {
-                Line(labels[0],s.money(paid))
+                Line(labels[0],s.amount(paid))
                 Line(labels[1],s.money(paid.over(quantity)))
             }
             if (record?.estimated==true && !changed) Text(s.tr("Estimated · USDC ≈ USD","Estimare · USDC ≈ USD"))
             Line(tr("Current price","Preț curent"),s.money(price))
             if (quantity!=null && price!=null) {
-                Line(tr("Current value","Valoare curentă"),s.money(price*quantity))
+                Line(tr("Current value","Valoare curentă"),s.amount(price*quantity))
                 if (paid!=null) {
                     val pos = position(quantity,paid,price)
-                    Line(s.tr("P&L","Profit / pierdere"),s.money(pos.pnl),direction(pos.pnl))
+                    Line(s.tr("P&L","Profit / pierdere"),s.amount(pos.pnl),direction(pos.pnl))
                     Line(tr("Return","Randament"),pos.returnPercent.show("%"),direction(pos.pnl))
                     val ratio = pos.value.over(paid)
                     Line(tr("Capital recovery","Capital recuperat"),ratio.movePointRight(2).show("%"))
@@ -202,10 +251,10 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
             }
             if (goal!=null && quantity!=null) {
                 val future = quantity*goal
-                Line(tr("Future value","Valoare viitoare"),s.money(future))
+                Line(tr("Future value","Valoare viitoare"),s.amount(future))
                 if (paid!=null) {
                     val pnl=future-paid
-                    Line(s.tr("P&L","Profit / pierdere"),s.money(pnl),direction(pnl))
+                    Line(s.tr("P&L","Profit / pierdere"),s.amount(pnl),direction(pnl))
                     Line(tr("Potential return","Randament potențial"),pnl.movePointRight(2).over(paid).show("%"),direction(pnl))
                 }
             }
@@ -226,7 +275,7 @@ private fun BigDecimal.entry() = stripTrailingZeros().toPlainString()
                 val a = average(quantity,paid,extra,buy)
                 Line(tr("Additional tokens","Tokenuri suplimentare"),a.extra.entry())
                 Line(tr("New quantity","Cantitate nouă"),a.quantity.entry())
-                Line(tr("New total cost","Cost total nou"),s.money(a.total))
+                Line(tr("New total cost","Cost total nou"),s.amount(a.total))
                 Line(tr("Previous break-even","Prag anterior"),s.money(paid.over(quantity)))
                 Line(tr("New break-even","Prag nou"),s.money(a.price))
             }

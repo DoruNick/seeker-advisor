@@ -57,11 +57,13 @@ jobs:
           npm pack --ignore-scripts --silent @ffmpeg-installer/linux-x64@4.1.0
           tar -xzf ffmpeg-installer-linux-x64-4.1.0.tgz package/ffmpeg
           echo '6d0c625dbd3f604ed2618981ba6fee7e29678855ab741d654cfc9effb0226624  package/ffmpeg' | sha256sum -c -
-          timeout 120 ./package/ffmpeg -nostdin -loglevel error -framerate 1/5 -start_number 1 -i checkin%d.png -vf "scale=720:-2,pad=iw:ih+86:0:86:color=0x0d111b,drawtext=text='Seeker Advisor   /   SKR payment simulation':fontsize=27:fontcolor=0x63e8c4:x=(w-text_w)/2:y=27,fps=24" -pix_fmt yuv420p -movflags +faststart -c:v libx264 -preset fast Check-in-demo.mp4
+          timeout 120 ./package/ffmpeg -nostdin -loglevel error -framerate 1/5 -start_number 1 -i checkin%d.png -vf "scale=720:-2,pad=iw:ih+86:0:86:color=0x0d111b,drawtext=text='Seeker Advisor   /   SKR check-in simulation':fontsize=27:fontcolor=0x63e8c4:x=(w-text_w)/2:y=27,fps=24" -pix_fmt yuv420p -movflags +faststart -c:v libx264 -preset fast Check-in-demo.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: Check-in-simulation
-          path: Check-in-demo.mp4
+          path: |
+            Check-in-demo.mp4
+            checkin*.png
           if-no-files-found: error
       - name: Summarize emulator assertions without device data
         if: always()
