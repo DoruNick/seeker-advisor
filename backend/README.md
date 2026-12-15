@@ -1,3 +1,5 @@
+> For build 11 see [isolated Preview limits and tester access](../DAILY-CHECK-IN.md). The v1 limits below apply to the legacy Worker.
+
 # Seeker Advisor market gateway
 
 Run with Node.js 24 LTS (24.2 or newer). No npm packages are required.

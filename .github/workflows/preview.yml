@@ -14,5 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Allow the concurrent Cloudflare Preview deployment to finish
+        run: sleep 100
       - name: Confirm isolated branch URL and wallet challenge without transfers
         run: node scripts/validate-preview.mjs commercial-v1-8-seeker-advisor.potoroacadorunicolae.workers.dev

@@ -42,10 +42,12 @@ export function route(path) {
   }
   const id = /^\/v1\/contract\/([a-z0-9][a-z0-9-]{0,80})$/.exec(path)
   if (id) return '/coins/' + id[1] + '?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false'
-  const batch = /^\/v1\/(?:batch|watch)\/([a-zA-Z0-9,]{32,899})$/.exec(path)
+  const batch = /^\/v1\/(?:batch|watch|quotes)\/([a-zA-Z0-9,]{32,899})$/.exec(path)
   if (batch) {
     const mints = batch[1].split(',')
     if (mints.length > 20 || !mints.every(m => m.length >= 32 && m.length <= 44 && validMint(m))) return null
+    if (path.startsWith('/v1/quotes/')) return '/onchain/simple/networks/solana/token_price/' +
+      batch[1] + '?include_24hr_price_change=true&include_24hr_vol=true&include_total_reserve_in_usd=true&include_last_trade_timestamp=true'
     if (path.startsWith('/v1/watch/')) return '/onchain/simple/networks/solana/token_price/' +
       batch[1] + '?include_24hr_price_change=true'
     return '/onchain/networks/solana/tokens/multi/' + batch[1]

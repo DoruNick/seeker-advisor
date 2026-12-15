@@ -37,9 +37,10 @@ async function setup(t, config = bindings) {
   }
   const mf = new Miniflare({workers:[options]})
   t.after(() => mf.dispose())
-  const send = async (path, init) => {
+  const send = async (path, init, reason) => {
     const res = await mf.dispatchFetch('https://' + host + path, init)
     const body = await res.text()
+    if(reason) assert.equal(JSON.parse(body).reason,reason)
     assert.ok(!body.includes(bindings.COINGECKO_API_KEY))
     return res.status
   }
@@ -153,8 +154,26 @@ test('Preview applies the additional upstream minute cap and still serves cached
   const k=device()
   const check=(path,code)=>send(path,signed(k,path,code))
   assert.equal(await check('/v2/enroll',bindings.JURY_CODE),200)
-  for(let i=0;i<10;i++) assert.equal(await check('/v2/contract/coin'+i),200)
-  assert.equal(await check('/v2/global'),429)
+  const other=device()
+  assert.equal(await send('/v2/enroll',signed(other,'/v2/enroll',bindings.JURY_CODE)),200)
+  for(let i=0;i<60;i++) {
+    const path='/v2/contract/coin'+i
+    assert.equal(await send(path,signed(i%2?k:other,path)),200)
+  }
+  assert.equal(await send('/v2/global',signed(k,'/v2/global'),'minute'),429)
   assert.equal(await check('/v2/contract/coin0'),200)
-  assert.equal(calls(),10)
+  assert.equal(calls(),60)
+})
+
+test('Preview tester has no wallet, shares quotes, and cannot exhaust another device with cache hits',async t=>{
+  const {send,calls}=await setup(t,{...bindings,ISOLATED_PREVIEW:'1'})
+  const a=device(), b=device()
+  const path='/v2/quotes/SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3,So11111111111111111111111111111111111111112'
+  for(const k of [a,b]) assert.equal(await send('/v2/enroll',signed(k,'/v2/enroll',bindings.JURY_CODE)),200)
+  const read=k=>send(path,signed(k,path))
+  assert.deepEqual(await Promise.all([read(a),read(b)]),[200,200])
+  for(let i=0;i<58;i++) assert.equal(await read(a),200)
+  assert.equal(await send(path,signed(a,path),'device_minute'),429)
+  assert.equal(await read(b),200)
+  assert.equal(calls(),1)
 })

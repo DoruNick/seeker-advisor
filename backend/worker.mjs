@@ -8,6 +8,7 @@ const day = 86400000
 const response = (status, data = {}) => Response.json(data, {
   status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
 })
+const limited = (reason, retryAfter = 60) => response(429, {reason,retryAfter})
 const validCode = s => /^[A-Za-z0-9_-]{32,64}$/.test(s ?? '')
 
 async function authenticate(req, env, url, enroll) {
@@ -64,11 +65,14 @@ export default {
 
 export class Budget extends DurableObject {
   pending = new Map()
+  providerUntil = 0
   constructor(ctx, env) {
     super(ctx, env)
     const sql = ctx.storage.sql
     this.run = (q, ...args) => sql.exec(q, ...args)
     this.run(`CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, epoch TEXT);
+      CREATE TABLE IF NOT EXISTS activity(id TEXT,hour INTEGER,n INTEGER,PRIMARY KEY(id,hour));
+      CREATE INDEX IF NOT EXISTS activity_time ON activity(hour);
       CREATE TABLE IF NOT EXISTS events(id TEXT, nonce TEXT, t INTEGER, PRIMARY KEY(id,nonce));
       CREATE INDEX IF NOT EXISTS device_time ON events(id,t);
       CREATE INDEX IF NOT EXISTS event_time ON events(t);
@@ -94,18 +98,28 @@ export class Budget extends DurableObject {
     const first = (...a) => run(...a).toArray()[0]
     if (Math.abs(now - time) > 60000) return response(401)
     let jury=false
+    const preview=modern && this.env.ISOLATED_PREVIEW==='1'
     if(modern) {
-      run('DELETE FROM events WHERE t<=?',now-day)
+      run('DELETE FROM events WHERE t<=?',now-(preview?121000:day))
       if(first('SELECT 1 FROM events WHERE id=? AND nonce=?',id,nonce)) return response(409)
       const count=since=>first('SELECT count(*) n FROM events WHERE id=? AND t>?',id,since).n
-      if(count(now-60000)>=20 || count(now-day)>=500 ||
-        first('SELECT count(*) n FROM events WHERE t>?',now-60000).n>=240) return response(429)
+      if(count(now-60000)>=(preview?60:20)) return limited('device_minute')
+      if(first('SELECT count(*) n FROM events WHERE t>?',now-60000).n>=240) return limited('traffic')
+      if(preview) {
+        // Count signed requests in hourly buckets, independently of upstream credits.
+        const hour=Math.floor(now/3600000)
+        run('DELETE FROM activity WHERE hour<?',hour-24)
+        if(first('SELECT sum(n) n FROM activity WHERE id=?',id).n>=2400) return limited('device_day',3600)
+        if(first("SELECT sum(n) n FROM activity WHERE id='*'").n>=8000) return limited('traffic_day',3600)
+        run("INSERT INTO activity VALUES(?,?,1),('*',?,1) ON CONFLICT(id,hour) DO UPDATE SET n=n+1",id,hour,hour)
+      } else if(count(now-day)>=500) return limited('device_day',3600)
       run('INSERT INTO events VALUES(?,?,?)',id,nonce,now)
       const epoch=epochs.JURY_CODE && 'v2:'+epochs.JURY_CODE
       const result=await access(this.ctx.storage,run,{...auth,id},epoch,now)
+      if(result.status===429) return limited('enrollment',86400)
       if(!result.market) return response(result.status,result.data)
       jury=result.jury
-      if(jury && count(now-day)>100) return response(429)
+      if(!preview && jury && count(now-day)>100) return limited('device_day',3600)
       path='/v1/'+path.slice(4)
     } else {
     const previous = first('SELECT epoch FROM devices WHERE id=?', id)?.epoch
@@ -144,12 +158,17 @@ export class Budget extends DurableObject {
       const month = first('SELECT sum(total) total, sum(jury) jury FROM daily')
       const calls = (since, onlyJury = false) => first(
         'SELECT count(*) n FROM calls WHERE t>?' + (onlyJury ? ' AND jury=1' : ''), since).n
-      if (this.env.ISOLATED_PREVIEW === '1' && (this.pending.size >= 3 ||
-          calls(now-60000) >= 10 || calls(now-day) >= 250 || month.total >= 4000)) return response(429)
-      if (this.pending.size >= 4 || calls(now-60000) >= 20 || calls(now-day) >= 500 ||
-          month.total >= 9000 || (jury && (calls(now-day,true) >= 400 ||
-          month.jury >= 7500))) return response(429)
+      if(now<this.providerUntil) return limited('provider',Math.ceil((this.providerUntil-now)/1000))
+      if(this.pending.size >= (preview?10:4)) return limited('busy',5)
+      if(calls(now-60000)>=(preview?60:20)) return limited('minute')
+      // Conservative 25-hour budget in Preview. Preserve the legacy rolling window.
+      if(preview) {
+        if(first("SELECT sum(n) n FROM activity WHERE id='upstream'").n>=4000) return limited('day',3600)
+        if(month.total>=90000) return limited('month',3600)
+      } else if(calls(now-day)>=500 || month.total>=9000 ||
+          (jury && (calls(now-day,true)>=400 || month.jury>=7500))) return limited('budget',3600)
       this.ctx.storage.transactionSync(() => {
+        if(preview) run("INSERT INTO activity VALUES('upstream',?,1) ON CONFLICT(id,hour) DO UPDATE SET n=n+1",Math.floor(now/3600000))
         run('INSERT INTO calls VALUES(?,?)', now, Number(jury))
         run(`INSERT INTO daily VALUES(?,1,?) ON CONFLICT(bucket)
           DO UPDATE SET total=total+1, jury=jury+excluded.jury`, bucket, Number(jury))
@@ -157,6 +176,7 @@ export class Budget extends DurableObject {
       task = request(route(path), this.env.COINGECKO_API_KEY,
         (url, options) => fetch(url, { ...options, redirect: 'manual' }))
         .then(result => {
+          if(result.status===429) this.providerUntil=Date.now()+60000
           if (result.status === 200) {
             run('DELETE FROM cache WHERE expires<=?', Date.now())
             run('INSERT OR REPLACE INTO cache VALUES(?,?,?)', path, result.expires, result.body)
@@ -166,6 +186,7 @@ export class Budget extends DurableObject {
       this.pending.set(path, task)
     }
     const result = await task
+    if(result.status===429) return limited('provider')
     return response(result.status, result.body ? JSON.parse(result.body) : {})
   }
 }
